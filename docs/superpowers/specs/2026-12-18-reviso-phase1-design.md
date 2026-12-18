@@ -56,8 +56,12 @@ La stack étant imposée, le choix structurant était la navigation entre onglet
 
 ### 5.1 Onglet Programme — affichage (décision du propriétaire : option C)
 
-- **Desktop (≥ 1024 px) : arbre dépliable unique** type Notion.
+- **Desktop (≥ 1024 px) : arbre dépliable** type Notion (colonne de gauche).
 - **Mobile / tablette (< 1024 px) : navigation par niveaux** type Apple Notes / Fichiers : un niveau par écran, fil d'Ariane cliquable en haut, bouton retour système = niveau parent.
+- **Desktop = arbre à gauche + panneau de détail à droite** (décision du propriétaire), type Apple Notes / Finder. Cliquer un élément le sélectionne et affiche son détail à droite.
+- **Le panneau de détail desktop et l'écran d'un niveau sur mobile sont le même composant** : un « écran de nœud » qui affiche l'en-tête du nœud et la liste de ses enfants. Sur mobile, il occupe tout l'écran ; sur desktop, il occupe le panneau de droite.
+- **Contenu de l'écran de nœud en Phase 1 :** en-tête (nom, couleur pour une matière, date d'examen pour un semestre / une matière, badges « archivé » / « en pause », interrupteur « Vu en cours » pour chapitre / sous-chapitre, menu `⋯`), puis la liste des enfants avec leur interrupteur, leur état et le nombre d'enfants, et un bouton `+` du type inférieur. La racine (rien de sélectionné) liste les années.
+- **Réservé pour la suite (ne pas construire en Phase 1, mais prévoir la place) :** pour une matière, la liste des chapitres deviendra le tableau de maîtrise de la Phase 4 (colonnes Maîtrise, Dernière révision, Passages, Taux, Tombé X×, tâches hors-Anki, Fiche) ; pour un chapitre / sous-chapitre, l'écran ajoutera les cartes (Phase 2), la fiche de synthèse et le bouton « Réviser » (Phases 3–4).
 - Les deux vues lisent la même source de données et partagent les mêmes actions.
 
 ```
@@ -77,9 +81,16 @@ Mobile
 │ Ch.2 Métabolisme     ●━   ›  │
 └──────────────────────────────┘
                 [+ Chapitre]
+
+Desktop — détail d'une matière (Phase 1 : liste des enfants ; colonnes de maîtrise en Phase 4)
+┌ Arbre ──────────┬ ● Biochimie        📅 12/01        ⋯ ───┐
+│ ▾ S3            │ Chapitres                  [+ Chapitre] │
+│   ▸ Biochimie ◀ │ ⠿ Enzymologie   ●━  3 sous-ch.          │
+│   ▸ Physio      │ ⠿ Métabolisme   ●━  2 sous-ch.          │
+└─────────────────┴─────────────────────────────────────────┘
 ```
 
-Routes (proposition, ajustable par le builder) : `#/` Accueil, `#/programme` racine, `#/programme/:nodeId` niveau courant (mobile) / nœud sélectionné-déplié (desktop), `#/entrainement`, `#/creer`, `#/outils`.
+Routes (proposition, ajustable par le builder) : `#/` Accueil, `#/programme` racine, `#/programme/:nodeId` nœud courant (écran plein sur mobile, sélection + panneau de détail sur desktop ; l'arbre déplie automatiquement les ancêtres du nœud), `#/entrainement`, `#/creer`, `#/outils`.
 
 ### 5.2 Règles de l'arborescence
 
@@ -116,6 +127,9 @@ aucun ancêtre archivé (année, semestre, matière, chapitre, sous-chapitre év
 ### 5.6 Suppression (choix de conception, proposé et non contesté)
 
 - Suppression **en cascade** de tout le sous-arbre : nœuds descendants, cartes rattachées, leur `cardProgress`, `studySheets` liées, `questions` liées (par `subjectId` / `chapterId` / `cardId`), et médias devenus orphelins.
+  - Supprimer un chapitre supprime les questions qui pointent sur ce chapitre ou ses cartes ; une question liée seulement à la matière est conservée.
+  - *Choix du concepteur :* les `studySessions` et `dailyActivity` (historique de temps) ne sont **jamais** supprimés ; un `subjectId` qui ne pointe plus sur rien s'affichera « Matière supprimée » (Phase 4).
+  - *Choix du concepteur :* les réglages propres à la matière dans `appSettings` (plafond de nouvelles cartes par matière) sont retirés.
 - **Confirmation obligatoire** affichant les comptes (« Supprimer Biochimie ? 4 chapitres, 12 sous-chapitres, 87 cartes seront supprimés définitivement. »).
 - Exécutée dans une transaction Dexie unique. L'archivage est présenté comme la voie normale pour un semestre terminé.
 
@@ -128,6 +142,8 @@ aucun ancêtre archivé (année, semestre, matière, chapitre, sous-chapitre év
 
 - Bouton libellé exactement **« Charger un exemple »** (décision du propriétaire), visible quand la base ne contient aucun nœud (état vide de l'onglet Programme, et de l'Accueil).
 - Contenu réaliste Chimie + Médecine : au moins 1 année, 2 semestres (dont 1 archivé pour illustrer), 2–3 matières avec couleur et date d'examen, chapitres avec et sans sous-chapitres, quelques éléments « Vu en cours » désactivés, et des cartes de chaque `CardType` (dont tags « Annale 2024/2025 » et formules `\ce{}` / LaTeX) pour servir aux phases suivantes.
+- *Choix du concepteur :* la démo inclut aussi un jeu de `cardProgress` plausible (cartes dues aujourd'hui, en retard, quelques-unes avec `lapses >= 3` et `isWeakPoint: true`) et un peu de `dailyActivity`, pour que les phases 3–4 aient de quoi s'afficher.
+- *Choix du concepteur :* les identifiants des racines chargées par la démo sont mémorisés dans `appSettings` (`demoRootIds`) ; une action **« Retirer l'exemple »** (onglet Outils) supprime ce sous-arbre en cascade, pour qu'un ami puisse repartir de zéro sans tout effacer à la main.
 
 ### 5.9 Layout, thème, autres onglets
 
@@ -142,6 +158,10 @@ aucun ancêtre archivé (année, semestre, matière, chapitre, sous-chapitre év
 - `react-router` (hash router), `dnd-kit` pour le glisser-déposer (dépendances ajoutées à la liste du prompt).
 - PWA : manifeste « Reviso », `display: standalone`, icônes 192/512 + apple-touch-icon, précache de tous les assets (y compris polices KaTeX pour les phases suivantes), `base`/`scope`/`start_url` compatibles `/reviso/`.
 - `appSettings` initialisé avec les défauts de `SPEC.md` (rétention 0.90, barème QCM 1 / 0.5 / 0.2 / 0, compteurs de sauvegarde).
+- **`CardProgress` et `ts-fsrs` (choix du concepteur) :** `CardProgress` est le format de stockage de Reviso et garde les champs de `SPEC.md` §3.3. Les versions récentes de `ts-fsrs` ont fait évoluer leur type `Card` (ajout de `learning_steps`, `elapsed_days` déprécié) : on **fige la version majeure** installée dans `package.json`, on ajoute uniquement les champs optionnels exigés par cette version (ex. `learning_steps?`), et la conversion `CardProgress ⇄ Card ts-fsrs` vivra dans `engine/fsrs.ts` (Phase 3).
+- **Création de `cardProgress` (choix du concepteur) :** une ligne n'est créée qu'à la **première révision**. Une carte sans `cardProgress` est une carte « nouvelle » (sert au plafond quotidien de nouvelles cartes).
+- **Rattachement des cartes (conforme à `SPEC.md`) :** un chapitre qui a des sous-chapitres peut aussi avoir des cartes rattachées directement (`subchapterId` absent). Créer un sous-chapitre ne déplace pas les cartes existantes du chapitre.
+- **Mises à jour de l'appli (choix du concepteur) :** `vite-plugin-pwa` en mode `prompt` : bandeau « Nouvelle version disponible — Recharger » plutôt qu'un rechargement silencieux qui couperait une session. La base gère l'événement `versionchange` de Dexie (fermeture propre de l'ancienne connexion) pour que les montées de version du schéma ne restent pas bloquées par un onglet ouvert.
 
 ## 6. Laissé au builder
 
