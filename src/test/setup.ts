@@ -1,4 +1,6 @@
+import 'fake-indexeddb/auto';
 import '@testing-library/jest-dom/vitest';
+import { db } from '../db/database';
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
@@ -12,4 +14,9 @@ Object.defineProperty(window, 'matchMedia', {
     removeEventListener: () => {},
     dispatchEvent: () => false,
   }),
+});
+
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
 });
