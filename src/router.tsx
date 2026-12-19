@@ -1,0 +1,22 @@
+import type { RouteObject } from 'react-router';
+import { AppLayout } from './components/layout/AppLayout';
+import { CreateSharePage } from './pages/CreateSharePage';
+import { DashboardPage } from './pages/DashboardPage';
+import { ProgramPage } from './pages/ProgramPage';
+import { ToolsPage } from './pages/ToolsPage';
+import { TrainingPage } from './pages/TrainingPage';
+
+export const routes: RouteObject[] = [
+  {
+    path: '/',
+    element: <AppLayout />,
+    children: [
+      { index: true, element: <DashboardPage /> },
+      { path: 'programme', element: <ProgramPage /> },
+      { path: 'programme/:nodeId', element: <ProgramPage /> },
+      { path: 'entrainement', element: <TrainingPage /> },
+      { path: 'creer', element: <CreateSharePage /> },
+      { path: 'outils', element: <ToolsPage /> },
+    ],
+  },
+];
