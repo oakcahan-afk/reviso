@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { db } from '../../db/database';
@@ -208,5 +208,40 @@ describe('ProgramTree & desktop ProgramPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(s3.name).toBe('S3');
+  });
+
+  test('desktop : le dialogue « Nouvelle année » ne se rouvre pas après un retour vers /programme', async () => {
+    const user = userEvent.setup();
+    const l2 = await createNode(null, 'L2');
+    const l3 = await createNode(null, 'L3');
+
+    const { router } = renderApp('/programme');
+    const tree = await screen.findByRole('navigation', {
+      name: 'Arborescence du programme',
+    });
+
+    await user.click(within(tree).getByRole('button', { name: 'L2' }));
+    expect(
+      await screen.findByRole('heading', { name: 'L2' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/programme/${l2.id}`);
+
+    await user.click(screen.getByRole('button', { name: '+ Année' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Nouvelle année' }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(router.state.location.pathname).toBe('/programme');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(within(tree).getByRole('button', { name: 'L3' }));
+    expect(
+      await screen.findByRole('heading', { name: 'L3' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/programme/${l3.id}`);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

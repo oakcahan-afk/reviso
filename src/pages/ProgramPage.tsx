@@ -28,6 +28,14 @@ export function ProgramPage() {
   const index = useNodeIndex();
   const [showArchived, setShowArchived] = useState(readInitialShowArchived);
   const [createYearOpen, setCreateYearOpen] = useState(false);
+  const [prevNodeId, setPrevNodeId] = useState(nodeId);
+
+  if (nodeId !== prevNodeId) {
+    setPrevNodeId(nodeId);
+    if (createYearOpen) {
+      setCreateYearOpen(false);
+    }
+  }
 
   const handleToggleArchived = (checked: boolean) => {
     setShowArchived(checked);
@@ -39,6 +47,7 @@ export function ProgramPage() {
   };
 
   const handleNavigate = (id: string | null) => {
+    setCreateYearOpen(false);
     void navigate(id ? `/programme/${id}` : '/programme');
   };
 
