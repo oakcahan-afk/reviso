@@ -1,0 +1,123 @@
+import { Archive } from 'lucide-react';
+import type { NodeEffectiveState } from '../../engine/hierarchy';
+import type { HierarchyNode, NodeType } from '../../types';
+import { Switch } from '../common/Switch';
+import { NodeActionsMenu } from './NodeActionsMenu';
+import { formatChildCount, formatExamDate } from './labels';
+
+export interface NodeRowProps {
+  node: HierarchyNode;
+  childCount: number;
+  childType: NodeType | null;
+  state: NodeEffectiveState;
+  onNavigate: (id: string) => void;
+  onToggleSeenInClass: (node: HierarchyNode, next: boolean) => void;
+  onRename: (node: HierarchyNode) => void;
+  onColor: (node: HierarchyNode) => void;
+  onExamDate: (node: HierarchyNode) => void;
+  onToggleArchive: (node: HierarchyNode) => void;
+  onDelete: (node: HierarchyNode) => void;
+}
+
+export function NodeRow({
+  node,
+  childCount,
+  childType,
+  state,
+  onNavigate,
+  onToggleSeenInClass,
+  onRename,
+  onColor,
+  onExamDate,
+  onToggleArchive,
+  onDelete,
+}: NodeRowProps) {
+  const isArchived = state.archived || state.archivedInherited;
+  const isPaused = state.paused || state.pausedInherited;
+  const isDimmed = isArchived || isPaused;
+  const isPauseable = node.type === 'chapter' || node.type === 'subchapter';
+  const showExamDate =
+    (node.type === 'semester' || node.type === 'subject') &&
+    Boolean(node.examDate);
+
+  return (
+    <div
+      data-node-row=""
+      onClick={() => onNavigate(node.id)}
+      className={`group flex cursor-pointer items-center gap-3 rounded-xl border border-neutral-200/80 bg-white px-3.5 py-2.5 transition-colors hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-700 dark:hover:bg-neutral-900 ${
+        isDimmed ? 'opacity-60' : ''
+      }`}
+    >
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex min-w-0 items-center gap-2">
+          {node.type === 'subject' && node.color && (
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: node.color }}
+              aria-hidden="true"
+            />
+          )}
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onNavigate(node.id);
+            }}
+            className="truncate text-left text-sm font-medium text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:rounded dark:text-neutral-100"
+          >
+            {node.name}
+          </button>
+        </div>
+
+        {(childCount > 0 || showExamDate || isArchived || isPaused) && (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+            {childType !== null && childCount > 0 && (
+              <span>{formatChildCount(childType, childCount)}</span>
+            )}
+            {showExamDate && node.examDate && (
+              <span
+                title={node.examDate}
+                className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+              >
+                {formatExamDate(node.examDate)}
+              </span>
+            )}
+            {isArchived && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                <Archive className="h-3 w-3" aria-hidden="true" />
+                Archivé
+              </span>
+            )}
+            {isPaused && (
+              <span className="inline-flex items-center rounded-md bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                En pause
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        {isPauseable && (
+          <Switch
+            label="Vu en cours"
+            checked={node.seenInClass}
+            onChange={(next) => onToggleSeenInClass(node, next)}
+          />
+        )}
+        <NodeActionsMenu
+          node={node}
+          onRename={() => onRename(node)}
+          onColor={node.type === 'subject' ? () => onColor(node) : undefined}
+          onExamDate={
+            node.type === 'semester' || node.type === 'subject'
+              ? () => onExamDate(node)
+              : undefined
+          }
+          onToggleArchive={() => onToggleArchive(node)}
+          onDelete={() => onDelete(node)}
+        />
+      </div>
+    </div>
+  );
+}
