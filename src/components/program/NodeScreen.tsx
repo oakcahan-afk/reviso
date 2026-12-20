@@ -1,10 +1,28 @@
-import { useState } from 'react';
+import { useState, type ButtonHTMLAttributes, type CSSProperties } from 'react';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { Archive, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import {
   HierarchyError,
   createNode,
   deleteNodeCascade,
+  moveNode,
   setArchived,
   setSeenInClass,
   updateNode,
@@ -24,7 +42,7 @@ import { DeleteNodeDialog } from './DeleteNodeDialog';
 import { ExamDateDialog } from './ExamDateDialog';
 import { NameDialog } from './NameDialog';
 import { NodeActionsMenu } from './NodeActionsMenu';
-import { NodeRow } from './NodeRow';
+import { NodeRow, type NodeRowProps } from './NodeRow';
 import {
   NODE_TYPE_LABEL,
   NODE_TYPE_PLURAL,
@@ -51,6 +69,41 @@ function capitalize(text: string): string {
   return text.length > 0 ? text[0].toUpperCase() + text.slice(1) : text;
 }
 
+function SortableNodeRow(props: NodeRowProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: props.node.id });
+
+  const transformValue = CSS.Transform.toString(transform);
+  const rowStyle: CSSProperties | undefined =
+    transformValue || transition
+      ? {
+          ...(transformValue ? { transform: transformValue } : {}),
+          ...(transition ? { transition } : {}),
+        }
+      : undefined;
+
+  const dragHandleProps = {
+    ...attributes,
+    ...listeners,
+  } as ButtonHTMLAttributes<HTMLButtonElement>;
+
+  return (
+    <NodeRow
+      {...props}
+      rowRef={setNodeRef}
+      rowStyle={rowStyle}
+      isDragging={isDragging}
+      dragHandleProps={dragHandleProps}
+    />
+  );
+}
+
 export function NodeScreen({
   nodeId,
   index,
@@ -65,6 +118,18 @@ export function NodeScreen({
   );
   const [deleteTarget, setDeleteTarget] = useState<HierarchyNode | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 5 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 200, tolerance: 5 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
 
   const currentNode = nodeId !== null ? index.byId.get(nodeId) : undefined;
 
@@ -172,6 +237,19 @@ export function NodeScreen({
     if (shouldNavigateToParent) {
       onNavigate(target.parentId);
     }
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setActionError(null);
+    void moveNode(String(active.id), String(over.id)).catch((err: unknown) => {
+      setActionError(
+        err instanceof HierarchyError
+          ? err.message
+          : 'Impossible de réorganiser les éléments.',
+      );
+    });
   };
 
   const isHeaderArchived =
@@ -330,26 +408,37 @@ export function NodeScreen({
                 : `Aucun élément dans ce niveau.`}
             </div>
           ) : (
-            <div className="space-y-2">
-              {visibleChildren.map((child) => (
-                <NodeRow
-                  key={child.id}
-                  node={child}
-                  childCount={getChildren(index, child.id).length}
-                  childType={CHILD_TYPE[child.type]}
-                  state={getNodeEffectiveState(index, child.id)}
-                  onNavigate={(id) => onNavigate(id)}
-                  onToggleSeenInClass={(target, next) =>
-                    void handleToggleSeenInClass(target, next)
-                  }
-                  onRename={setRenameTarget}
-                  onColor={setColorTarget}
-                  onExamDate={setExamDateTarget}
-                  onToggleArchive={(target) => void handleToggleArchive(target)}
-                  onDelete={setDeleteTarget}
-                />
-              ))}
-            </div>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={visibleChildren.map((child) => child.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <div className="space-y-2">
+                  {visibleChildren.map((child) => (
+                    <SortableNodeRow
+                      key={child.id}
+                      node={child}
+                      childCount={getChildren(index, child.id).length}
+                      childType={CHILD_TYPE[child.type]}
+                      state={getNodeEffectiveState(index, child.id)}
+                      onNavigate={(id) => onNavigate(id)}
+                      onToggleSeenInClass={(target, next) =>
+                        void handleToggleSeenInClass(target, next)
+                      }
+                      onRename={setRenameTarget}
+                      onColor={setColorTarget}
+                      onExamDate={setExamDateTarget}
+                      onToggleArchive={(target) => void handleToggleArchive(target)}
+                      onDelete={setDeleteTarget}
+                    />
+                  ))}
+                </div>
+              </SortableContext>
+            </DndContext>
           )}
         </section>
       ) : (

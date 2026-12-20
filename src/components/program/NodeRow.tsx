@@ -1,4 +1,5 @@
-import { Archive } from 'lucide-react';
+import type { ButtonHTMLAttributes, CSSProperties } from 'react';
+import { Archive, GripVertical } from 'lucide-react';
 import type { NodeEffectiveState } from '../../engine/hierarchy';
 import type { HierarchyNode, NodeType } from '../../types';
 import { Switch } from '../common/Switch';
@@ -17,6 +18,10 @@ export interface NodeRowProps {
   onExamDate: (node: HierarchyNode) => void;
   onToggleArchive: (node: HierarchyNode) => void;
   onDelete: (node: HierarchyNode) => void;
+  rowRef?: (element: HTMLElement | null) => void;
+  rowStyle?: CSSProperties;
+  isDragging?: boolean;
+  dragHandleProps?: ButtonHTMLAttributes<HTMLButtonElement>;
 }
 
 export function NodeRow({
@@ -31,6 +36,10 @@ export function NodeRow({
   onExamDate,
   onToggleArchive,
   onDelete,
+  rowRef,
+  rowStyle,
+  isDragging = false,
+  dragHandleProps,
 }: NodeRowProps) {
   const isArchived = state.archived || state.archivedInherited;
   const isPaused = state.paused || state.pausedInherited;
@@ -42,14 +51,32 @@ export function NodeRow({
 
   return (
     <div
+      ref={rowRef}
+      style={rowStyle}
       data-node-row=""
       onClick={() => onNavigate(node.id)}
       className={`group relative flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-colors has-[[aria-expanded="true"]]:z-30 ${
+        isDragging ? 'z-20 shadow-md ' : ''
+      }${
         isDimmed
           ? 'border-neutral-200/60 bg-neutral-50/70 hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-800/70 dark:bg-neutral-900/30 dark:hover:border-neutral-700 dark:hover:bg-neutral-900/60'
           : 'border-neutral-200/80 bg-white hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-700 dark:hover:bg-neutral-900'
       }`}
     >
+      {dragHandleProps && (
+        <button
+          type="button"
+          {...dragHandleProps}
+          aria-label={`Réorganiser ${node.name}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            dragHandleProps.onClick?.(event);
+          }}
+          className="-ml-1 shrink-0 cursor-grab touch-none rounded p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 active:cursor-grabbing dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-300"
+        >
+          <GripVertical className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
       <div
         data-node-content=""
         className={`min-w-0 flex-1 space-y-1 ${isDimmed ? 'opacity-60' : ''}`}

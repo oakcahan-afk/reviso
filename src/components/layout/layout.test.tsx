@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderApp } from '../../test/renderApp';
 import { setThemePreference } from './theme';
@@ -59,7 +59,10 @@ test('le pliage de la barre latérale est persisté dans localStorage', async ()
 
 test('useThemeSync synchronise le thème avec les réglages', async () => {
   renderApp('/');
-  await setThemePreference('dark');
+  await screen.findByRole('heading', { name: 'Accueil' });
+  await act(async () => {
+    await setThemePreference('dark');
+  });
   await waitFor(() => {
     expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
