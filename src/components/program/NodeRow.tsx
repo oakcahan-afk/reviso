@@ -44,11 +44,16 @@ export function NodeRow({
     <div
       data-node-row=""
       onClick={() => onNavigate(node.id)}
-      className={`group flex cursor-pointer items-center gap-3 rounded-xl border border-neutral-200/80 bg-white px-3.5 py-2.5 transition-colors hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-700 dark:hover:bg-neutral-900 ${
-        isDimmed ? 'opacity-60' : ''
+      className={`group relative flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-colors has-[[aria-expanded="true"]]:z-30 ${
+        isDimmed
+          ? 'border-neutral-200/60 bg-neutral-50/70 hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-800/70 dark:bg-neutral-900/30 dark:hover:border-neutral-700 dark:hover:bg-neutral-900/60'
+          : 'border-neutral-200/80 bg-white hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-neutral-700 dark:hover:bg-neutral-900'
       }`}
     >
-      <div className="min-w-0 flex-1 space-y-1">
+      <div
+        data-node-content=""
+        className={`min-w-0 flex-1 space-y-1 ${isDimmed ? 'opacity-60' : ''}`}
+      >
         <div className="flex min-w-0 items-center gap-2">
           {node.type === 'subject' && node.color && (
             <span
@@ -103,6 +108,7 @@ export function NodeRow({
             label="Vu en cours"
             checked={node.seenInClass}
             onChange={(next) => onToggleSeenInClass(node, next)}
+            className={isDimmed ? 'opacity-60' : undefined}
           />
         )}
         <NodeActionsMenu

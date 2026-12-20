@@ -126,10 +126,43 @@ describe('ProgramPage / NodeScreen', () => {
     await user.click(checkbox);
 
     expect(localStorage.getItem('reviso-show-archived')).toBe('true');
-    const row = (await screen.findByText('L1')).closest('[data-node-row]');
+    const row = (await screen.findByText('L1')).closest(
+      '[data-node-row]',
+    ) as HTMLElement;
     expect(row).not.toBeNull();
-    expect(row).toHaveClass('opacity-60');
-    expect(within(row as HTMLElement).getByText('Archivé')).toBeInTheDocument();
+    expect(row).not.toHaveClass('opacity-60');
+    expect(row.querySelector('[data-node-content]')).toHaveClass('opacity-60');
+    expect(within(row).getByText('Archivé')).toBeInTheDocument();
+  });
+
+  test("ouvrir le menu d'une ligne archivée adjacente lève sa pile sans opacité sur le menu", async () => {
+    const user = userEvent.setup();
+    const first = await createNode(null, 'L1');
+    const second = await createNode(null, 'L2');
+    await setArchived(first.id, true);
+    await setArchived(second.id, true);
+    localStorage.setItem('reviso-show-archived', 'true');
+    renderApp('/programme');
+
+    const firstRow = (await screen.findByText('L1')).closest(
+      '[data-node-row]',
+    ) as HTMLElement;
+    expect(firstRow).not.toHaveClass('opacity-60');
+    expect(firstRow).toHaveClass('relative');
+    expect(firstRow).toHaveClass('has-[[aria-expanded="true"]]:z-30');
+
+    await user.click(
+      within(firstRow).getByRole('button', { name: 'Actions pour L1' }),
+    );
+    const menu = await within(firstRow).findByRole('menu');
+    expect(menu).toBeVisible();
+    expect(menu.closest('.opacity-60')).toBeNull();
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Désarchiver' }),
+    ).toBeVisible();
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Supprimer' }),
+    ).toBeVisible();
   });
 
   test('Désarchiver depuis le menu ⋯ le rend à nouveau visible', async () => {
