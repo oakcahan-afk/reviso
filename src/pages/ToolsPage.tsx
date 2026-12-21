@@ -5,7 +5,7 @@ import { setThemePreference } from '../components/layout/theme';
 import { db } from '../db/database';
 import { removeDemoData } from '../db/demo';
 import { DEFAULT_SETTINGS, updateSettings } from '../db/settings';
-import { clampRetention, DEFAULT_OVERDUE_THRESHOLD } from '../engine/fsrs';
+import { DEFAULT_OVERDUE_THRESHOLD } from '../engine/fsrs';
 import {
   DEFAULT_QCM_GRADING_SCALE,
   validateGradingScale,
@@ -59,7 +59,7 @@ function FsrsSettingsCard({
   index,
 }: {
   initialSettings: AppSettings;
-  index: NodeIndex | undefined;
+  index: NodeIndex;
 }) {
   const headingId = useId();
   const retentionId = useId();
@@ -93,7 +93,7 @@ function FsrsSettingsCard({
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
   const activeSubjects = useMemo(
-    () => (index ? collectActiveSubjects(index) : []),
+    () => collectActiveSubjects(index),
     [index],
   );
 
@@ -102,12 +102,16 @@ function FsrsSettingsCard({
     if (saving) return;
 
     const rawRetention = parseNumericInput(retention);
-    if (!Number.isFinite(rawRetention)) {
-      setError('La rétention cible doit être un nombre entre 0,70 et 0,97.');
+    if (
+      !Number.isFinite(rawRetention) ||
+      rawRetention < 0.7 ||
+      rawRetention > 0.97
+    ) {
+      setError('La rétention cible doit être comprise entre 0,70 et 0,97.');
       setSavedMessage(null);
       return;
     }
-    const nextRetention = clampRetention(rawRetention);
+    const nextRetention = rawRetention;
 
     const parsedDailyLimit = parseNumericInput(dailyLimit);
     if (
@@ -136,10 +140,21 @@ function FsrsSettingsCard({
     }
 
     const nextSubjectLimits: Record<string, number> = {};
+    for (const [subjectId, limit] of Object.entries(
+      initialSettings.subjectNewCardLimits,
+    )) {
+      if (index.byId.has(subjectId)) {
+        nextSubjectLimits[subjectId] = limit;
+      }
+    }
+
     for (const subject of activeSubjects) {
       const raw = subjectLimits[subject.id] ?? '';
       const trimmed = raw.trim();
-      if (trimmed.length === 0) continue;
+      if (trimmed.length === 0) {
+        delete nextSubjectLimits[subject.id];
+        continue;
+      }
       const parsed = parseNumericInput(trimmed);
       if (!Number.isInteger(parsed) || parsed < 0 || parsed > 500) {
         setError(
@@ -149,11 +164,6 @@ function FsrsSettingsCard({
         return;
       }
       nextSubjectLimits[subject.id] = parsed;
-    }
-
-    // Conserve aussi les éventuels plafonds d'autres matières non présentes dans l'index courant s'il n'est pas encore chargé
-    if (!index) {
-      Object.assign(nextSubjectLimits, initialSettings.subjectNewCardLimits);
     }
 
     setSaving(true);
@@ -194,6 +204,7 @@ function FsrsSettingsCard({
       </div>
 
       <form
+        noValidate
         onSubmit={(event) => void handleSubmit(event)}
         className="space-y-4"
       >
@@ -483,6 +494,7 @@ function DefaultGradingScaleCard({
       </div>
 
       <form
+        noValidate
         onSubmit={(event) => void handleSubmit(event)}
         className="space-y-4"
       >

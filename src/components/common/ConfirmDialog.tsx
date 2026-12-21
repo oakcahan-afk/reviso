@@ -28,7 +28,7 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   return (
-    <Modal open={open} onClose={onCancel} title={title}>
+    <Modal open={open} onClose={onCancel} title={title} closeDisabled={loading}>
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
           {description}

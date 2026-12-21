@@ -1,10 +1,11 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createCard, deleteCard } from '../db/cards';
 import { db } from '../db/database';
 import { createNode } from '../db/hierarchy';
+import * as reviewsDb from '../db/reviews';
 import { routes } from '../router';
 import type { Card, StudySessionConfig } from '../types';
 
@@ -458,9 +459,14 @@ describe('StudySessionPage (#/session)', () => {
       await screen.findByText('Carte suivante après saut'),
     ).toBeInTheDocument();
 
-    // Échap ouvre la confirmation de sortie
+    // Échap ouvre la confirmation de sortie avec le singulier français exact pour 1 carte révisée
     await user.keyboard('{Escape}');
     const confirmDialog = await screen.findByRole('dialog');
+    expect(
+      within(confirmDialog).getByText(
+        'Votre carte déjà révisée a été enregistrée.',
+      ),
+    ).toBeInTheDocument();
     await user.click(
       within(confirmDialog).getByRole('button', { name: 'Quitter' }),
     );
@@ -588,5 +594,53 @@ describe('StudySessionPage (#/session)', () => {
         screen.queryByRole('button', { name: /Bien/i }),
       ).not.toBeInTheDocument();
     });
+  });
+
+  test('11. Erreur de persistance sur notation ou sortie ne lève pas de rejet non géré et affiche une alerte non bloquante', async () => {
+    const user = userEvent.setup();
+    const { chapter } = await seedHierarchy();
+    const c1 = await createFlashcard(chapter.id, 'Carte erreur DB', 'Réponse erreur DB');
+
+    const recordSpy = vi
+      .spyOn(reviewsDb, 'recordCardReview')
+      .mockRejectedValueOnce(new Error('DB write failed'));
+    const logSpy = vi
+      .spyOn(reviewsDb, 'logReviewSession')
+      .mockRejectedValueOnce(new Error('Log write failed'));
+
+    try {
+      const { router } = renderSession({
+        mode: 'daily',
+        title: 'Session erreur persistance',
+        cardIds: [c1.id],
+        updateFsrs: true,
+        returnTo: '/entrainement',
+      });
+
+      expect(await screen.findByText('Carte erreur DB')).toBeInTheDocument();
+      await user.keyboard(' ');
+      expect(await screen.findByText('Réponse erreur DB')).toBeInTheDocument();
+
+      // Premier essai échoue -> alerte non bloquante, reste sur la carte
+      await user.keyboard('3');
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /impossible d'enregistrer/i,
+      );
+      expect(screen.getByText('Carte erreur DB')).toBeInTheDocument();
+
+      // Sortie anticipée malgré l'échec de logReviewSession -> navigue proprement vers returnTo
+      await user.keyboard('{Escape}');
+      const confirmDialog = await screen.findByRole('dialog');
+      await user.click(
+        within(confirmDialog).getByRole('button', { name: 'Quitter' }),
+      );
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/entrainement');
+      });
+    } finally {
+      recordSpy.mockRestore();
+      logSpy.mockRestore();
+    }
   });
 });

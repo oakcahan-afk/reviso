@@ -22,10 +22,14 @@ function parseNumericInput(raw: string): number {
 function GradingScaleDialogForm({
   node,
   defaultScale,
+  submitting,
+  onSubmittingChange,
   onClose,
 }: {
   node: HierarchyNode;
   defaultScale: QcmGradingScale;
+  submitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
   onClose: () => void;
 }) {
   const zeroId = useId();
@@ -40,7 +44,6 @@ function GradingScaleDialogForm({
   const [threeOrMore, setThreeOrMore] = useState(() =>
     String(initial.threeOrMore),
   );
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent) => {
@@ -60,10 +63,11 @@ function GradingScaleDialogForm({
       return;
     }
 
-    setSubmitting(true);
+    onSubmittingChange(true);
     setError(null);
     try {
       await updateNode(node.id, { customGradingScale: scale });
+      onSubmittingChange(false);
       onClose();
     } catch (err) {
       if (err instanceof HierarchyError) {
@@ -71,16 +75,17 @@ function GradingScaleDialogForm({
       } else {
         setError("Impossible d'enregistrer le barème QCM.");
       }
-      setSubmitting(false);
+      onSubmittingChange(false);
     }
   };
 
   const handleReset = async () => {
     if (submitting) return;
-    setSubmitting(true);
+    onSubmittingChange(true);
     setError(null);
     try {
       await updateNode(node.id, { customGradingScale: null });
+      onSubmittingChange(false);
       onClose();
     } catch (err) {
       if (err instanceof HierarchyError) {
@@ -88,7 +93,7 @@ function GradingScaleDialogForm({
       } else {
         setError('Impossible de réinitialiser le barème QCM.');
       }
-      setSubmitting(false);
+      onSubmittingChange(false);
     }
   };
 
@@ -203,13 +208,24 @@ export function GradingScaleDialog({
   defaultScale = DEFAULT_QCM_GRADING_SCALE,
   onClose,
 }: GradingScaleDialogProps) {
+  const [submitting, setSubmitting] = useState(false);
+
   return (
-    <Modal open={node !== null} onClose={onClose} title="Barème QCM">
+    <Modal
+      open={node !== null}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
+      title="Barème QCM"
+      closeDisabled={submitting}
+    >
       {node && (
         <GradingScaleDialogForm
           key={node.id}
           node={node}
           defaultScale={defaultScale}
+          submitting={submitting}
+          onSubmittingChange={setSubmitting}
           onClose={onClose}
         />
       )}

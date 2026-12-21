@@ -5,6 +5,8 @@ import { describe, expect, test, vi } from 'vitest';
 import { createCard } from '../db/cards';
 import { db } from '../db/database';
 import { createNode, setSeenInClass, updateNode } from '../db/hierarchy';
+import * as reviewsDb from '../db/reviews';
+import { updateSettings } from '../db/settings';
 import { routes } from '../router';
 import type { Card, ExamSessionConfig, StudySessionConfig } from '../types';
 
@@ -465,6 +467,98 @@ describe('ExamSessionPage (#/examen)', () => {
       });
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  test('7. Minuteur ancré sur l’horloge système : visibilitychange recalcule après mise en arrière-plan et auto-soumet si échu', async () => {
+    const { subject, chapter } = await seedHierarchy();
+    const q1 = await createQcs(chapter.id, 'Q1 horloge système');
+
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      const startMs = new Date('2026-01-01T10:00:00.000Z').getTime();
+      vi.setSystemTime(startMs);
+
+      renderExam({
+        title: 'Examen arrière-plan',
+        cardIds: [q1.id],
+        durationMinutes: 2,
+        hideHint: true,
+        subjectId: subject.id,
+      });
+
+      expect(await screen.findByText('Q1 horloge système')).toBeInTheDocument();
+      expect(screen.getByText('02:00')).toBeInTheDocument();
+
+      // Simule 75 s passées onglet en arrière-plan sans aucun tick setInterval, puis retour visible
+      vi.setSystemTime(startMs + 75_000);
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+
+      expect(screen.getByText('00:45')).toBeInTheDocument();
+
+      // Saut au-delà de la date limite puis retour visible -> auto-soumission
+      vi.setSystemTime(startMs + 125_000);
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+
+      expect(
+        await screen.findByText(/temps écoulé — copie rendue automatiquement/i),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('8. Repli Dexie sur defaultQcmGradingScale et échec de logReviewSession non bloquant lors du rendu', async () => {
+    const user = userEvent.setup();
+    const { subject, chapter } = await seedHierarchy();
+    await updateSettings({
+      defaultQcmGradingScale: {
+        zeroErrors: 1,
+        oneError: 0.8,
+        twoErrors: 0.4,
+        threeOrMore: 0,
+      },
+    });
+    const q1 = await createQcm(chapter.id, 'QCM fallback paramètres');
+
+    const logSpy = vi
+      .spyOn(reviewsDb, 'logReviewSession')
+      .mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+    try {
+      renderExam({
+        title: 'Examen erreur persistance',
+        cardIds: [q1.id],
+        durationMinutes: null,
+        hideHint: true,
+        subjectId: subject.id,
+      });
+
+      expect(
+        await screen.findByText('QCM fallback paramètres'),
+      ).toBeInTheDocument();
+
+      // Coche A (1 faute -> 0,8 pt selon defaultQcmGradingScale)
+      await user.click(screen.getAllByRole('checkbox')[0]);
+      await user.click(
+        screen.getByRole('button', { name: /rendre la copie/i }),
+      );
+
+      // Le bilan et la note /20 s'affichent malgré l'échec de logReviewSession, avec alerte non bloquante
+      expect(await screen.findByText('16 / 20')).toBeInTheDocument();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /historique/i,
+      );
+    } finally {
+      logSpy.mockRestore();
     }
   });
 });

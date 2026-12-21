@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { createNode, setArchived } from '../db/hierarchy';
-import { getSettings } from '../db/settings';
+import { getSettings, updateSettings } from '../db/settings';
 import { DEFAULT_QCM_GRADING_SCALE } from '../engine/grading';
 import { renderApp } from '../test/renderApp';
 
@@ -74,6 +74,73 @@ describe('ToolsPage — Phase 3 settings', () => {
     await waitFor(async () => {
       const saved = await getSettings();
       expect(saved.subjectNewCardLimits).toEqual({});
+    });
+  });
+
+  test('préserve le plafond personnalisé d’une matière archivée et rejette une rétention hors [0,70 ; 0,97]', async () => {
+    const user = userEvent.setup();
+    const year = await createNode(null, 'L2');
+    const semester = await createNode(year.id, 'S3');
+    const activeSubject = await createNode(semester.id, 'Biologie cellulaire');
+    const archivedSubject = await createNode(semester.id, 'Physiologie');
+    await setArchived(archivedSubject.id, true);
+
+    await updateSettings({
+      subjectNewCardLimits: {
+        [activeSubject.id]: 15,
+        [archivedSubject.id]: 8,
+        'deleted-subject-id': 10,
+      },
+    });
+
+    renderApp('/outils');
+
+    const fsrsHeading = await screen.findByRole('heading', {
+      name: 'Répétition espacée (FSRS)',
+    });
+    const fsrsSection = fsrsHeading.closest('section') as HTMLElement;
+    const retentionInput = within(fsrsSection).getByLabelText(/rétention cible/i);
+    const activeSubjectInput = within(fsrsSection).getByLabelText(
+      new RegExp(`Plafond.*${activeSubject.name}`, 'i'),
+    );
+
+    // Rétention hors plage (< 0.70 puis > 0.97) -> erreur explicite sans écraser db.appSettings
+    await user.clear(retentionInput);
+    await user.type(retentionInput, '0.65');
+    await user.click(
+      within(fsrsSection).getByRole('button', { name: /enregistrer/i }),
+    );
+    expect(await within(fsrsSection).findByRole('alert')).toHaveTextContent(
+      'La rétention cible doit être comprise entre 0,70 et 0,97.',
+    );
+    expect((await getSettings()).fsrsRetention).toBe(0.9);
+
+    await user.clear(retentionInput);
+    await user.type(retentionInput, '0.99');
+    await user.click(
+      within(fsrsSection).getByRole('button', { name: /enregistrer/i }),
+    );
+    expect(await within(fsrsSection).findByRole('alert')).toHaveTextContent(
+      'La rétention cible doit être comprise entre 0,70 et 0,97.',
+    );
+    expect((await getSettings()).fsrsRetention).toBe(0.9);
+
+    // Sauvegarde valide : met à jour activeSubject, préserve archivedSubject, nettoie deleted-subject-id
+    await user.clear(retentionInput);
+    await user.type(retentionInput, '0.88');
+    await user.clear(activeSubjectInput);
+    await user.type(activeSubjectInput, '12');
+    await user.click(
+      within(fsrsSection).getByRole('button', { name: /enregistrer/i }),
+    );
+
+    await waitFor(async () => {
+      const saved = await getSettings();
+      expect(saved.fsrsRetention).toBe(0.88);
+      expect(saved.subjectNewCardLimits).toEqual({
+        [activeSubject.id]: 12,
+        [archivedSubject.id]: 8,
+      });
     });
   });
 

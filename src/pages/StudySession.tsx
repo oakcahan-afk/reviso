@@ -134,6 +134,7 @@ export function StudySessionPage() {
     null,
   );
   const [submitting, setSubmitting] = useState(false);
+  const [persistenceError, setPersistenceError] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
   const [completedDurationSeconds, setCompletedDurationSeconds] = useState(1);
 
@@ -226,6 +227,7 @@ export function StudySessionPage() {
       setRevealedAt(null);
       setHintVisible(false);
       setQcmGradeResult(null);
+      setPersistenceError(null);
       setEditOpen(false);
       setHintEditorOpen(false);
       if (activeSlotKey === null) {
@@ -278,14 +280,18 @@ export function StudySessionPage() {
       );
       const cardsReviewed = cardsReviewedOverride ?? reviewedCountRef.current;
 
-      await logReviewSession({
-        subjectId: config.subjectId,
-        durationSeconds: elapsedSeconds,
-        cardsReviewed,
-        startedAt: sessionStart.iso,
-        endedAt: endedDate.toISOString(),
-        incrementDailyCards: false,
-      });
+      try {
+        await logReviewSession({
+          subjectId: config.subjectId,
+          durationSeconds: elapsedSeconds,
+          cardsReviewed,
+          startedAt: sessionStart.iso,
+          endedAt: endedDate.toISOString(),
+          incrementDailyCards: false,
+        });
+      } catch {
+        // Non-blocking: ne bloque pas la fin de session ni la sortie
+      }
 
       return elapsedSeconds;
     },
@@ -367,6 +373,7 @@ export function StudySessionPage() {
         return;
       }
       setSubmitting(true);
+      setPersistenceError(null);
       try {
         const wasWeakPoint = Boolean(currentProgress?.isWeakPoint);
         const { progress, requeueInSession } = await recordCardReview({
@@ -420,6 +427,10 @@ export function StudySessionPage() {
           setHintVisible(false);
           setQcmGradeResult(null);
         }
+      } catch {
+        setPersistenceError(
+          "Impossible d'enregistrer votre révision. Veuillez réessayer.",
+        );
       } finally {
         setSubmitting(false);
       }
@@ -449,6 +460,7 @@ export function StudySessionPage() {
       return;
     }
     setSubmitting(true);
+    setPersistenceError(null);
     try {
       await recordCardReview({
         cardId: currentCard.id,
@@ -475,6 +487,10 @@ export function StudySessionPage() {
         setHintVisible(false);
         setQcmGradeResult(null);
       }
+    } catch {
+      setPersistenceError(
+        "Impossible d'enregistrer votre progression. Veuillez réessayer.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -935,6 +951,15 @@ export function StudySessionPage() {
             </div>
           )}
 
+          {persistenceError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+            >
+              {persistenceError}
+            </div>
+          )}
+
           {revealed && currentCard && (
             <RatingBar
               updateFsrs={config.updateFsrs}
@@ -1080,9 +1105,11 @@ export function StudySessionPage() {
         open={exitConfirmOpen}
         title="Quitter la session ?"
         description={
-          reviewedCount > 0
-            ? `Vos ${reviewedCount} ${reviewedCount > 1 ? 'cartes déjà révisées' : 'carte déjà révisée'} ont été enregistrées.`
-            : 'Voulez-vous quitter cette session maintenant ?'
+          reviewedCount === 1
+            ? 'Votre carte déjà révisée a été enregistrée.'
+            : reviewedCount > 1
+              ? `Vos ${reviewedCount} cartes déjà révisées ont été enregistrées.`
+              : 'Voulez-vous quitter cette session maintenant ?'
         }
         confirmLabel="Quitter"
         cancelLabel="Continuer"
@@ -1090,7 +1117,9 @@ export function StudySessionPage() {
         onConfirm={() => {
           void handleConfirmExit();
         }}
-        onCancel={() => setExitConfirmOpen(false)}
+        onCancel={() => {
+          if (!exiting) setExitConfirmOpen(false);
+        }}
       />
     </div>
   );

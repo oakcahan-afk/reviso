@@ -186,7 +186,6 @@ export function ExamSessionPage() {
   const settings = useLiveQuery(
     async () => (await db.appSettings.get('settings')) ?? DEFAULT_SETTINGS,
   );
-  const effectiveSettings = settings ?? DEFAULT_SETTINGS;
   const nodeIndex = useNodeIndex();
 
   const allMediaIds = useMemo(
@@ -218,12 +217,14 @@ export function ExamSessionPage() {
     pausedCount: number;
   } | null>(null);
   const [sendErrorsError, setSendErrorsError] = useState<string | null>(null);
+  const [sessionLogError, setSessionLogError] = useState<string | null>(null);
 
   const submittedRef = useRef(false);
   const answersRef = useRef<Record<string, string[]>>({});
   const orderedCardsRef = useRef<Card[]>([]);
   const nodeIndexRef = useRef<NodeIndex | undefined>(undefined);
-  const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
+  const settingsRef = useRef<AppSettings | undefined>(undefined);
+  const deadlineMsRef = useRef<number | null>(null);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -238,8 +239,8 @@ export function ExamSessionPage() {
   }, [nodeIndex]);
 
   useEffect(() => {
-    settingsRef.current = effectiveSettings;
-  }, [effectiveSettings]);
+    settingsRef.current = settings;
+  }, [settings]);
 
   const safeIndex =
     orderedCards.length > 0
@@ -275,10 +276,23 @@ export function ExamSessionPage() {
       );
 
       const cardsToGrade = orderedCardsRef.current;
-      const effectiveIndex =
-        nodeIndexRef.current ??
-        buildNodeIndex(await db.hierarchyNodes.toArray());
-      const currentSettings = settingsRef.current;
+      let effectiveIndex = nodeIndexRef.current;
+      if (!effectiveIndex) {
+        try {
+          effectiveIndex = buildNodeIndex(await db.hierarchyNodes.toArray());
+        } catch {
+          effectiveIndex = buildNodeIndex([]);
+        }
+      }
+      let currentSettings = settingsRef.current;
+      if (!currentSettings) {
+        try {
+          currentSettings =
+            (await db.appSettings.get('settings')) ?? DEFAULT_SETTINGS;
+        } catch {
+          currentSettings = DEFAULT_SETTINGS;
+        }
+      }
       const currentAnswers = answersRef.current;
 
       const items: ExamGradedItem[] = cardsToGrade.map((card) => {
@@ -300,21 +314,27 @@ export function ExamSessionPage() {
       setExamResult({ items, summary, durationSeconds });
       setSubmitted(true);
 
-      await logReviewSession({
-        subjectId: config.subjectId,
-        durationSeconds,
-        cardsReviewed: summary.answeredCount,
-        startedAt: sessionStart.iso,
-        endedAt: endedDate.toISOString(),
-        incrementDailyCards: true,
-      });
+      try {
+        await logReviewSession({
+          subjectId: config.subjectId,
+          durationSeconds,
+          cardsReviewed: summary.answeredCount,
+          startedAt: sessionStart.iso,
+          endedAt: endedDate.toISOString(),
+          incrementDailyCards: true,
+        });
+      } catch {
+        setSessionLogError(
+          'Impossible d’enregistrer cette session dans l’historique, mais votre copie et sa correction restent affichées.',
+        );
+      }
     },
     [config, sessionStart.iso, sessionStart.ms],
   );
 
   const hasCards = orderedCards.length > 0;
 
-  // Décompte du minuteur si l'examen est chronométré
+  // Décompte du minuteur ancré sur l'horloge système (résiste à la mise en arrière-plan)
   useEffect(() => {
     if (
       !config ||
@@ -325,19 +345,37 @@ export function ExamSessionPage() {
       return;
     }
 
-    const intervalId = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          window.clearInterval(intervalId);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (deadlineMsRef.current === null) {
+      deadlineMsRef.current =
+        Date.now() + config.durationMinutes * 60 * 1000;
+    }
+
+    let intervalId = 0;
+    const syncRemaining = () => {
+      if (deadlineMsRef.current === null || submittedRef.current) return;
+      const next = Math.max(
+        0,
+        Math.ceil((deadlineMsRef.current - Date.now()) / 1000),
+      );
+      setRemainingSeconds(next);
+      if (next <= 0) {
+        window.clearInterval(intervalId);
+      }
+    };
+
+    syncRemaining();
+    intervalId = window.setInterval(syncRemaining, 1000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncRemaining();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [config, submitted, hasCards]);
 
@@ -521,6 +559,19 @@ export function ExamSessionPage() {
                 aria-hidden="true"
               />
               <span>Temps écoulé — copie rendue automatiquement</span>
+            </div>
+          )}
+
+          {sessionLogError && (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{sessionLogError}</span>
             </div>
           )}
 
