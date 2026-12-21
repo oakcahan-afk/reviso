@@ -46,7 +46,7 @@ export function StudySheetModal({
         </p>
       ) : (
         <StudySheetEditor
-          key={`${chapterId}:${subchapterId ?? ''}:${sheetResult?.id ?? 'new'}`}
+          key={`${chapterId}:${subchapterId ?? ''}`}
           chapterId={chapterId}
           subchapterId={subchapterId}
           defaultTitle={nodeName}

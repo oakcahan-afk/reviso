@@ -327,37 +327,39 @@ export function StudySheetEditor({
         newMedia,
       });
     } catch (err) {
-      if (!mountedRef.current) return;
-      if (err instanceof StudySheetError) {
-        setSubmitError(err.message);
-      } else {
-        setSubmitError("Impossible d'enregistrer la fiche.");
+      if (mountedRef.current) {
+        if (err instanceof StudySheetError) {
+          setSubmitError(err.message);
+        } else {
+          setSubmitError("Impossible d'enregistrer la fiche.");
+        }
       }
       return;
     } finally {
       if (mountedRef.current) {
-        updateSubmitting(false);
+        setSubmitting(false);
       }
+      onSubmittingChange?.(false);
     }
 
-    if (!mountedRef.current) return;
+    if (mountedRef.current) {
+      if (newMedia.length > 0) {
+        setLocalMediaCache((prev) => {
+          const next = new Map(prev);
+          for (const item of newMedia) {
+            next.set(item.id, item);
+          }
+          return next;
+        });
+      }
 
-    if (newMedia.length > 0) {
-      setLocalMediaCache((prev) => {
-        const next = new Map(prev);
-        for (const item of newMedia) {
-          next.set(item.id, item);
-        }
-        return next;
-      });
+      setCurrentSheet(saved);
+      setTitle(saved.title);
+      setContentMarkdown(saved.contentMarkdown);
+      setImages(toExistingEntries(saved.mediaIds));
+      setEditTab('edit');
+      setMode('read');
     }
-
-    setCurrentSheet(saved);
-    setTitle(saved.title);
-    setContentMarkdown(saved.contentMarkdown);
-    setImages(toExistingEntries(saved.mediaIds));
-    setEditTab('edit');
-    setMode('read');
 
     onSaved?.(saved);
   };
@@ -369,26 +371,28 @@ export function StudySheetEditor({
     try {
       await deleteStudySheet(currentSheet.id);
     } catch (err) {
-      if (!mountedRef.current) return;
-      setDeleteError(
-        err instanceof StudySheetError
-          ? err.message
-          : 'Impossible de supprimer la fiche.',
-      );
-      setDeleting(false);
+      if (mountedRef.current) {
+        setDeleteError(
+          err instanceof StudySheetError
+            ? err.message
+            : 'Impossible de supprimer la fiche.',
+        );
+        setDeleting(false);
+      }
       return;
     }
 
-    if (!mountedRef.current) return;
-    draftSeqRef.current += 1;
-    setDeleting(false);
-    setConfirmDeleteOpen(false);
-    setCurrentSheet(null);
-    setTitle(defaultTitle);
-    setContentMarkdown('');
-    setImages([]);
-    setEditTab('edit');
-    setMode('edit');
+    if (mountedRef.current) {
+      draftSeqRef.current += 1;
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+      setCurrentSheet(null);
+      setTitle(defaultTitle);
+      setContentMarkdown('');
+      setImages([]);
+      setEditTab('edit');
+      setMode('edit');
+    }
     onDeleted?.();
   };
 

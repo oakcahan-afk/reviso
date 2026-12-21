@@ -417,13 +417,33 @@ describe('StudySheetModal', () => {
       within(dialog).getByLabelText(/contenu markdown/i),
       'Notes sous-chapitre',
     );
+    const subImg = new File(
+      ['<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>'],
+      'sub.svg',
+      { type: 'image/svg+xml' },
+    );
+    fireEvent.paste(within(dialog).getByLabelText(/contenu markdown/i), {
+      clipboardData: {
+        items: [{ kind: 'file', type: 'image/svg+xml', getAsFile: () => subImg }],
+        files: [subImg],
+      },
+    });
+    expect(
+      await within(dialog).findByRole('img', { name: /pièce jointe 1/i }),
+    ).toBeInTheDocument();
+
     await user.click(
       within(dialog).getByRole('button', { name: /^enregistrer$/i }),
     );
 
     await waitFor(async () => {
       expect(await db.studySheets.count()).toBe(2);
+      expect(await db.media.count()).toBe(1);
     });
+
+    // Après création en modale, reste en mode Lecture interactif (bouton Fermer actif + image affichée)
+    expect(within(dialog).getByRole('button', { name: /^fermer$/i })).toBeEnabled();
+    expect(within(dialog).getByRole('img', { name: /illustration/i })).toBeInTheDocument();
 
     // Modifier puis Annuler sur une fiche existante revient en mode Lecture sans polluer db.media
     await user.click(within(dialog).getByRole('button', { name: /modifier/i }));
@@ -442,15 +462,15 @@ describe('StudySheetModal', () => {
       },
     });
     expect(
-      await within(dialog).findByRole('img', { name: /pièce jointe 1/i }),
+      await within(dialog).findByRole('img', { name: /pièce jointe 2/i }),
     ).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: /^annuler$/i }));
     expect(onClose).not.toHaveBeenCalled();
-    expect(await db.media.count()).toBe(0);
+    expect(await db.media.count()).toBe(1);
     expect(within(dialog).getByText('Notes sous-chapitre')).toBeInTheDocument();
 
-    // Suppression depuis la modale -> appelle onClose
+    // Suppression depuis la modale -> appelle onClose et nettoie le média orphelin
     await user.click(within(dialog).getByRole('button', { name: /supprimer/i }));
     const confirmDialogs = await screen.findAllByRole('dialog');
     const confirmDialog = confirmDialogs[confirmDialogs.length - 1];
@@ -462,5 +482,6 @@ describe('StudySheetModal', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
     expect(await db.studySheets.count()).toBe(1);
+    expect(await db.media.count()).toBe(0);
   });
 });
