@@ -137,6 +137,9 @@ describe('ToolsPage — Phase 4 (Carnet de questions, Chronomètre, Paramètres)
       expect(saved?.answer).toBe('Environ 125° à 130° d’inclinaison.');
       expect(saved?.resolved).toBe(false);
     });
+    expect(
+      await within(anatQuestionItem).findByText('Réponse enregistrée.'),
+    ).toBeInTheDocument();
 
     await user.click(
       within(anatQuestionItem).getByRole('button', {

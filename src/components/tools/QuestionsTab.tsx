@@ -57,7 +57,9 @@ function QuestionCard({
   if (serverAnswer !== prevServerAnswer) {
     setPrevServerAnswer(serverAnswer);
     setAnswerDraft(serverAnswer);
-    setAnswerSaved(false);
+    if (serverAnswer !== answerDraft.trim()) {
+      setAnswerSaved(false);
+    }
   }
 
   const subjectNode = index.byId.get(question.subjectId);
