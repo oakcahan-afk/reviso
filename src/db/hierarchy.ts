@@ -6,6 +6,7 @@ import type {
   StudySheet,
 } from '../types';
 import { validateGradingScale } from '../engine/grading';
+import type { MasteryLevel } from '../engine/mastery';
 import {
   CHILD_TYPE,
   buildNodeIndex,
@@ -326,6 +327,89 @@ export async function setSeenInClass(
       );
     }
     await db.hierarchyNodes.update(id, { seenInClass, updatedAt: nowIso() });
+  });
+}
+
+/**
+ * Définit ou réinitialise (null) la maîtrise manuelle (0–4) d'un chapitre ou sous-chapitre.
+ */
+export async function setManualMastery(
+  id: string,
+  level: MasteryLevel | null,
+): Promise<void> {
+  if (
+    level !== null &&
+    level !== 0 &&
+    level !== 1 &&
+    level !== 2 &&
+    level !== 3 &&
+    level !== 4
+  ) {
+    throw new HierarchyError(
+      'Le niveau de maîtrise doit être compris entre 0 et 4.',
+    );
+  }
+
+  await db.transaction('rw', db.hierarchyNodes, async () => {
+    const node = await db.hierarchyNodes.get(id);
+    if (!node) {
+      throw new HierarchyError('Élément introuvable.');
+    }
+    if (node.type !== 'chapter' && node.type !== 'subchapter') {
+      throw new HierarchyError(
+        "La maîtrise manuelle ne s'applique qu'aux chapitres et sous-chapitres.",
+      );
+    }
+
+    const next: HierarchyNode = { ...node, updatedAt: nowIso() };
+    if (level === null) {
+      delete next.manualMastery;
+    } else {
+      next.manualMastery = level;
+    }
+    await db.hierarchyNodes.put(next);
+  });
+}
+
+/**
+ * Met à jour partiellement les tâches hors-Anki d'un chapitre ou sous-chapitre.
+ */
+export async function setOffAnkiTasks(
+  id: string,
+  patch: Partial<{
+    courseRead: boolean;
+    tdDone: boolean;
+    paperAnnalesDone: boolean;
+  }>,
+): Promise<void> {
+  await db.transaction('rw', db.hierarchyNodes, async () => {
+    const node = await db.hierarchyNodes.get(id);
+    if (!node) {
+      throw new HierarchyError('Élément introuvable.');
+    }
+    if (node.type !== 'chapter' && node.type !== 'subchapter') {
+      throw new HierarchyError(
+        "Les tâches hors-Anki ne s'appliquent qu'aux chapitres et sous-chapitres.",
+      );
+    }
+
+    const timestamp = nowIso();
+    const prev = node.offAnkiTasks ?? {
+      courseRead: false,
+      tdDone: false,
+      paperAnnalesDone: false,
+    };
+
+    await db.hierarchyNodes.put({
+      ...node,
+      offAnkiTasks: {
+        courseRead: patch.courseRead ?? prev.courseRead,
+        tdDone: patch.tdDone ?? prev.tdDone,
+        paperAnnalesDone: patch.paperAnnalesDone ?? prev.paperAnnalesDone,
+        lastUpdated: timestamp,
+      },
+      updatedAt: timestamp,
+    });
   });
 }
 

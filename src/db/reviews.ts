@@ -171,6 +171,7 @@ export async function logReviewSession(params: {
   startedAt: string;
   endedAt: string;
   incrementDailyCards?: boolean;
+  dailyStudySeconds?: number;
 }): Promise<void> {
   const {
     subjectId,
@@ -179,6 +180,7 @@ export async function logReviewSession(params: {
     startedAt,
     endedAt,
     incrementDailyCards = false,
+    dailyStudySeconds,
   } = params;
 
   if (cardsReviewed <= 0 && durationSeconds < 5) {
@@ -186,6 +188,10 @@ export async function logReviewSession(params: {
   }
 
   const normalizedDuration = Math.max(1, Math.round(durationSeconds));
+  const addedStudySeconds =
+    dailyStudySeconds !== undefined
+      ? Math.max(0, Math.round(dailyStudySeconds))
+      : normalizedDuration;
   const endedDate = new Date(endedAt);
   const dateKey = toLocalDateKey(
     Number.isNaN(endedDate.getTime()) ? new Date() : endedDate,
@@ -210,7 +216,7 @@ export async function logReviewSession(params: {
     await db.dailyActivity.put({
       date: dateKey,
       cardsReviewed: (existingActivity?.cardsReviewed ?? 0) + addedCards,
-      studySeconds: (existingActivity?.studySeconds ?? 0) + normalizedDuration,
+      studySeconds: (existingActivity?.studySeconds ?? 0) + addedStudySeconds,
     });
   });
 }
