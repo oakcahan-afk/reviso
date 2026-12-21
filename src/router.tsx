@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router';
 import { AppLayout } from './components/layout/AppLayout';
 import { CreateSharePage } from './pages/CreateSharePage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ExamSessionPage } from './pages/ExamSessionPage';
 import { ProgramPage } from './pages/ProgramPage';
 import { StudySessionPage } from './pages/StudySession';
 import { ToolsPage } from './pages/ToolsPage';
@@ -23,5 +24,9 @@ export const routes: RouteObject[] = [
   {
     path: 'session',
     element: <StudySessionPage />,
+  },
+  {
+    path: 'examen',
+    element: <ExamSessionPage />,
   },
 ];
