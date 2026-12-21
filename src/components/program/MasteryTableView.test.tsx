@@ -202,15 +202,24 @@ describe('MasteryTableView & intégrations Programme', () => {
     });
     await user.click(pickerBtn);
 
-    expect(await screen.findByText(/Auto : 3 — Acquis/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /4 — Maîtrisé/ }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Choisir le niveau de maîtrise',
+    });
+    const tableWrapper = table.parentElement as HTMLElement;
+    expect(dialog.parentElement).toBe(document.body);
+    expect(tableWrapper.contains(dialog)).toBe(false);
+    expect(dialog).toHaveClass('fixed');
+    expect(within(dialog).getByText(/Auto : 3 — Acquis/)).toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole('button', { name: /4 — Maîtrisé/ }),
+    );
 
     await waitFor(async () => {
       const updated = await db.hierarchyNodes.get(chEnzymo.id);
       expect(updated?.manualMastery).toBe(4);
+      expect(within(enzymoRow).getByText('Manuel')).toBeInTheDocument();
+      expect(within(enzymoRow).getByText('Maîtrisé')).toBeInTheDocument();
     });
-    expect(within(enzymoRow).getByText('Manuel')).toBeInTheDocument();
-    expect(within(enzymoRow).getByText('Maîtrisé')).toBeInTheDocument();
 
     // Réouverture et "Revenir en auto"
     const updatedPickerBtn = within(enzymoRow).getByRole('button', {
@@ -224,9 +233,9 @@ describe('MasteryTableView & intégrations Programme', () => {
     await waitFor(async () => {
       const updated = await db.hierarchyNodes.get(chEnzymo.id);
       expect(updated?.manualMastery).toBeUndefined();
+      expect(within(enzymoRow).queryByText('Manuel')).not.toBeInTheDocument();
+      expect(within(enzymoRow).getByText('Acquis')).toBeInTheDocument();
     });
-    expect(within(enzymoRow).queryByText('Manuel')).not.toBeInTheDocument();
-    expect(within(enzymoRow).getByText('Acquis')).toBeInTheDocument();
 
     // Fermeture par Escape puis clic extérieur
     await user.click(
