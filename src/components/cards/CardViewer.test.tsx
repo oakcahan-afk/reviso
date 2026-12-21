@@ -342,4 +342,60 @@ describe('CardViewer', () => {
     await user.click(screen.getByRole('button', { name: 'Révéler le trou 1' }));
     expect(container.querySelector('img')).toBeNull();
   });
+
+  test("Cloze math-with-cloze : la couleur #059669 ne déborde pas sur les termes suivants ni sur les trous non révélés", async () => {
+    const user = userEvent.setup();
+    const multiClozeCard: Card = {
+      id: 'multi-cloze-color',
+      chapterId: 'ch-1',
+      type: 'cloze',
+      seenInClass: true,
+      tags: [],
+      clozeText: 'Formule : $\\text{pH} = {{pKa}} + {{x}}$',
+      createdAt: '2026-12-21T12:00:00Z',
+      updatedAt: '2026-12-21T12:00:00Z',
+    };
+
+    render(<CardViewer card={multiClozeCard} mediaMap={new Map()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Révéler le trou 1' }));
+
+    const katexHtml = screen
+      .getByTestId('cloze-math-0')
+      .querySelector('.katex-html');
+    expect(katexHtml).not.toBeNull();
+
+    const hasEmeraldColor = (el: Element | null): boolean => {
+      let current: Element | null = el;
+      while (current && current !== katexHtml) {
+        const inlineColor = (current as HTMLElement).style?.color ?? '';
+        if (
+          inlineColor === 'rgb(5, 150, 105)' ||
+          inlineColor.toLowerCase() === '#059669'
+        ) {
+          return true;
+        }
+        current = current.parentElement;
+      }
+      return false;
+    };
+
+    const pKaSpan = [...katexHtml!.querySelectorAll('span')].find(
+      (el) => el.childElementCount === 0 && el.textContent === 'p',
+    );
+    const plusSpan = [...katexHtml!.querySelectorAll('span')].find(
+      (el) => el.childElementCount === 0 && el.textContent === '+',
+    );
+    const maskedQuestionSpan = [...katexHtml!.querySelectorAll('span')].find(
+      (el) => el.childElementCount === 0 && el.textContent === '?',
+    );
+
+    expect(pKaSpan).toBeDefined();
+    expect(plusSpan).toBeDefined();
+    expect(maskedQuestionSpan).toBeDefined();
+
+    expect(hasEmeraldColor(pKaSpan!)).toBe(true);
+    expect(hasEmeraldColor(plusSpan!)).toBe(false);
+    expect(hasEmeraldColor(maskedQuestionSpan!)).toBe(false);
+  });
 });

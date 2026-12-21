@@ -119,7 +119,7 @@ export function ClozeView({
             .map((part) => {
               if (part.type === 'raw') return part.value;
               return isBlankRevealed(part.index)
-                ? `\\color{#059669}{${part.answer}}`
+                ? `\\textcolor{#059669}{${part.answer}}`
                 : '\\boxed{\\text{?}}';
             })
             .join('');
