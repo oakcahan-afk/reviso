@@ -284,6 +284,11 @@ describe('ProgramPage / NodeScreen', () => {
 
     renderApp(`/programme/${sub.id}`);
     await screen.findByRole('heading', { name: 'Sub1' });
-    expect(screen.queryByRole('button', { name: /^\+ / })).toBeNull();
+    expect(
+      screen.queryByRole('button', {
+        name: /^\+ (Année|Semestre|Matière|Chapitre|Sous-chapitre)$/,
+      }),
+    ).toBeNull();
+    expect(screen.getByRole('button', { name: '+ Carte' })).toBeInTheDocument();
   });
 });

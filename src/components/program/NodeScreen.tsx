@@ -37,6 +37,7 @@ import {
 import type { HierarchyNode, NodeType } from '../../types';
 import { LoadDemoButton } from '../common/LoadDemoButton';
 import { Switch } from '../common/Switch';
+import { CardListSection } from './CardListSection';
 import { ColorDialog } from './ColorDialog';
 import { DeleteNodeDialog } from './DeleteNodeDialog';
 import { ExamDateDialog } from './ExamDateDialog';
@@ -371,7 +372,7 @@ export function NodeScreen({
         </p>
       )}
 
-      {childType !== null ? (
+      {childType !== null && (
         <section className="space-y-3">
           {currentNode && (
             <div className="flex items-center justify-between gap-3">
@@ -441,10 +442,11 @@ export function NodeScreen({
             </DndContext>
           )}
         </section>
-      ) : (
-        <p className="rounded-xl border border-neutral-200/80 bg-neutral-50/60 px-4 py-3 text-sm text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/40 dark:text-neutral-400">
-          Niveau le plus fin du programme.
-        </p>
+      )}
+
+      {(currentNode?.type === 'chapter' ||
+        currentNode?.type === 'subchapter') && (
+        <CardListSection key={currentNode.id} node={currentNode} index={index} />
       )}
 
       {childType !== null && (
