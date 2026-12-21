@@ -438,7 +438,7 @@ export function StudySessionPage() {
     [
       config,
       currentCard,
-      currentProgress?.isWeakPoint,
+      currentProgress,
       revealed,
       submitting,
       retention,
