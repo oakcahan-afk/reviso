@@ -33,6 +33,8 @@ import {
   SessionSidePanels,
   type SessionSidePanelKind,
 } from '../components/session/SessionSidePanels';
+import { FloatingTimerBar } from '../components/timer/FloatingTimerBar';
+import { useTimer } from '../contexts/timerTypes';
 import { updateCard } from '../db/cards';
 import { db } from '../db/database';
 import { logReviewSession, recordCardReview } from '../db/reviews';
@@ -160,6 +162,11 @@ export function StudySessionPage() {
   const requeueCountRef = useRef<Map<string, number>>(new Map());
   const reviewedCountRef = useRef<number>(0);
   const loggedRef = useRef<boolean>(false);
+  const overlapRef = useRef<{ accumMs: number; activeStartMs: number | null }>({
+    accumMs: 0,
+    activeStartMs: null,
+  });
+  const timer = useTimer();
 
   const uniqueQueueIds = useMemo(() => Array.from(new Set(queue)), [queue]);
 
@@ -210,6 +217,26 @@ export function StudySessionPage() {
     cardsMap !== undefined &&
     effectiveIndex >= queue.length;
   const isCompleted = completed || isQueueExhausted;
+  const isTimerWorking =
+    Boolean(config && config.cardIds.length > 0) &&
+    !isCompleted &&
+    timer.status === 'running' &&
+    timer.phase === 'work';
+
+  useEffect(() => {
+    const nowMs = Date.now();
+    if (isTimerWorking) {
+      if (overlapRef.current.activeStartMs === null) {
+        overlapRef.current.activeStartMs = nowMs;
+      }
+    } else if (overlapRef.current.activeStartMs !== null) {
+      overlapRef.current.accumMs += Math.max(
+        0,
+        nowMs - overlapRef.current.activeStartMs,
+      );
+      overlapRef.current.activeStartMs = null;
+    }
+  }, [isTimerWorking]);
 
   const currentCardId =
     !isCompleted && effectiveIndex < queue.length
@@ -274,10 +301,22 @@ export function StudySessionPage() {
       if (loggedRef.current || !config) return null;
       loggedRef.current = true;
       const endedDate = new Date();
+      const endedMs = endedDate.getTime();
+      let totalOverlapMs = overlapRef.current.accumMs;
+      if (overlapRef.current.activeStartMs !== null) {
+        totalOverlapMs += Math.max(
+          0,
+          endedMs - overlapRef.current.activeStartMs,
+        );
+        overlapRef.current.accumMs = totalOverlapMs;
+        overlapRef.current.activeStartMs = null;
+      }
+      const overlapSeconds = Math.round(totalOverlapMs / 1000);
       const elapsedSeconds = Math.max(
         0,
-        Math.round((endedDate.getTime() - sessionStart.ms) / 1000),
+        Math.round((endedMs - sessionStart.ms) / 1000),
       );
+      const dailyStudySeconds = Math.max(0, elapsedSeconds - overlapSeconds);
       const cardsReviewed = cardsReviewedOverride ?? reviewedCountRef.current;
 
       try {
@@ -288,6 +327,7 @@ export function StudySessionPage() {
           startedAt: sessionStart.iso,
           endedAt: endedDate.toISOString(),
           incrementDailyCards: false,
+          dailyStudySeconds,
         });
       } catch {
         // Non-blocking: ne bloque pas la fin de session ni la sortie
@@ -898,6 +938,11 @@ export function StudySessionPage() {
           />
         </div>
       </header>
+
+      <FloatingTimerBar
+        compact
+        className="mx-auto w-full max-w-3xl px-3 pt-3 sm:px-6"
+      />
 
       {/* Zone centrale de révision */}
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-3 py-5 sm:px-6 sm:py-8">

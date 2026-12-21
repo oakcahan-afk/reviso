@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router';
+import { FloatingTimerBar } from '../timer/FloatingTimerBar';
 import { BottomBar } from './BottomBar';
 import { IosInstallHint } from './IosInstallHint';
 import { Sidebar } from './Sidebar';
@@ -15,6 +16,7 @@ export function AppLayout() {
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 space-y-4">
           <UpdateBanner />
           <IosInstallHint />
+          <FloatingTimerBar />
           <Outlet />
         </div>
       </main>
