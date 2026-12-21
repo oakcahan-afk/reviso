@@ -838,12 +838,12 @@ describe('StudySessionPage (#/session)', () => {
     );
 
     // Affichée immédiatement avec le badge "Cette carte"
+    expect(await within(questionPanel).findByText('Cette carte')).toBeInTheDocument();
     expect(
-      await within(questionPanel).findByText(
+      within(questionPanel).getByText(
         'Pourquoi le carbocation tertiaire est-il plus stable ?',
       ),
     ).toBeInTheDocument();
-    expect(within(questionPanel).getByText('Cette carte')).toBeInTheDocument();
     expect(input).toHaveValue('');
 
     // Vérifie l'enregistrement en base

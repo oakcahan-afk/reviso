@@ -132,7 +132,7 @@ describe('ProgramTree & desktop ProgramPage', () => {
       expect(updated?.name).toBe('L2 Santé');
     });
     expect(
-      within(tree).getByRole('button', { name: 'L2 Santé' }),
+      await within(tree).findByRole('button', { name: 'L2 Santé' }),
     ).toBeInTheDocument();
 
     // Whitespace cancels without modifying DB

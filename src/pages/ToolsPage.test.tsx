@@ -95,14 +95,29 @@ describe('DashboardPage', () => {
     ).toBeInTheDocument();
   });
 
-  test('base non vide : affiche « Le tableau de bord arrive en Phase 4 »', async () => {
+  test('base non vide : affiche les blocs du tableau de bord Phase 4', async () => {
     await createNode(null, 'L2');
     renderApp('/');
     expect(
       await screen.findByRole('heading', { name: 'Accueil' }),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText('Le tableau de bord arrive en Phase 4'),
+      await screen.findByRole('heading', { name: 'Session du jour' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: "Jours d'affilée" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Temps travaillé' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: "Calendrier d'activité" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Examens à venir' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /Chapitres prioritaires/i }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Charger un exemple' }),

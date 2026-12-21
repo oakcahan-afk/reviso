@@ -285,9 +285,11 @@ describe('MasteryTableView & intégrations Programme', () => {
       });
     });
 
-    expect(courseCb).toBeChecked();
-    expect(tdCb).not.toBeChecked();
-    expect(paperCb).toBeChecked();
+    await waitFor(() => {
+      expect(courseCb).toBeChecked();
+      expect(tdCb).not.toBeChecked();
+      expect(paperCb).toBeChecked();
+    });
   });
 
   test('filtre par matière/semestre et par niveau de maîtrise ; respecte « Afficher archivés »', async () => {

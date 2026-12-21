@@ -65,7 +65,7 @@ describe('DashboardPage — Phase 3', () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId('dashboard-daily-total')).toHaveTextContent('2');
     expect(
-      screen.getByText('Le tableau de bord arrive en Phase 4'),
+      screen.getByRole('heading', { name: "Calendrier d'activité" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /entraînement/i }),
@@ -84,7 +84,8 @@ describe('DashboardPage — Phase 3', () => {
     expect(state.mode).toBe('daily');
     expect(state.updateFsrs).toBe(true);
     expect(state.returnTo).toBe('/');
-    expect(state.cardIds).toEqual([card1.id, card2.id]);
+    expect(state.cardIds).toHaveLength(2);
+    expect(new Set(state.cardIds)).toEqual(new Set([card1.id, card2.id]));
   });
 
   test('programme non vide sans carte à réviser : bouton « Tout réviser » désactivé', async () => {

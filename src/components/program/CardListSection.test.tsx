@@ -107,7 +107,9 @@ describe('CardListSection & CardPreviewModal', () => {
       expect(updated?.seenInClass).toBe(false);
     });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(within(rowA).getByText('En pause')).toBeInTheDocument();
+    expect(
+      await within(rowA).findByText('En pause'),
+    ).toBeInTheDocument();
     expect(rowA.querySelector('[data-card-content]')).toHaveClass('opacity-60');
     expect(
       within(rowA)
