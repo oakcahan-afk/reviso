@@ -224,4 +224,50 @@ describe('OcclusionEditor', () => {
 
     expect(onImageFile).toHaveBeenCalledWith(file);
   });
+
+  test('les libellés Choisir une image et Remplacer encapsulent le champ fichier avec anneau de focus clavier', () => {
+    const { rerender } = render(
+      <OcclusionEditor
+        front=""
+        onFrontChange={() => {}}
+        image={null}
+        onImageFile={async () => {}}
+        onRemoveImage={() => {}}
+        rects={[]}
+        onRectsChange={() => {}}
+        mode="one_by_one"
+        onModeChange={() => {}}
+      />,
+    );
+
+    const emptyInput = screen.getByLabelText(/choisir une image/i);
+    const emptyLabel = emptyInput.closest('label');
+    expect(emptyLabel).not.toBeNull();
+    expect(emptyLabel).toHaveClass(
+      'has-[:focus-visible]:ring-2',
+      'has-[:focus-visible]:ring-neutral-400',
+    );
+
+    rerender(
+      <OcclusionEditor
+        front=""
+        onFrontChange={() => {}}
+        image={SAMPLE_IMAGE}
+        onImageFile={async () => {}}
+        onRemoveImage={() => {}}
+        rects={[]}
+        onRectsChange={() => {}}
+        mode="one_by_one"
+        onModeChange={() => {}}
+      />,
+    );
+
+    const loadedInput = screen.getByLabelText(/remplacer/i);
+    const loadedLabel = loadedInput.closest('label');
+    expect(loadedLabel).not.toBeNull();
+    expect(loadedLabel).toHaveClass(
+      'has-[:focus-visible]:ring-2',
+      'has-[:focus-visible]:ring-neutral-400',
+    );
+  });
 });

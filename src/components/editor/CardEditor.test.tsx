@@ -440,4 +440,55 @@ describe('CardEditor', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(await db.media.count()).toBe(0);
   });
+
+  test("si onSaved lève une erreur, la carte reste persistée et l'erreur générique de sauvegarde n'est pas affichée", async () => {
+    const user = userEvent.setup();
+    const { chapter1 } = await seedProgram();
+    const callbackError = new Error('Erreur callback parent');
+    const capturedRejections: unknown[] = [];
+    const nodeProcess = (
+      globalThis as unknown as {
+        process?: {
+          on: (event: string, listener: (reason: unknown) => void) => void;
+          off: (event: string, listener: (reason: unknown) => void) => void;
+        };
+      }
+    ).process;
+    const onUnhandledRejection = (reason: unknown) => {
+      if (reason === callbackError) {
+        capturedRejections.push(reason);
+      }
+    };
+    nodeProcess?.on('unhandledRejection', onUnhandledRejection);
+
+    try {
+      renderInRouter(
+        <CardEditor
+          mode="create"
+          defaultChapterId={chapter1.id}
+          onSaved={() => {
+            throw callbackError;
+          }}
+        />,
+      );
+
+      await user.type(await screen.findByLabelText(/^recto$/i), 'Question');
+      await user.type(screen.getByLabelText(/^verso$/i), 'Réponse');
+      await user.click(screen.getByRole('button', { name: /^enregistrer$/i }));
+
+      await waitFor(async () => {
+        expect(await db.cards.count()).toBe(1);
+      });
+      await waitFor(() => {
+        expect(capturedRejections).toEqual([callbackError]);
+      });
+
+      expect(
+        screen.queryByText(/impossible d'enregistrer la carte/i),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      nodeProcess?.off('unhandledRejection', onUnhandledRejection);
+    }
+  });
 });

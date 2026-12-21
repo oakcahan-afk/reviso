@@ -44,11 +44,11 @@ export function ImageAttachmentBar({
           accept="image/*"
           multiple
           onChange={handleFileChange}
-          className="sr-only"
+          className="peer sr-only"
         />
         <label
           htmlFor={inputId}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-within:ring-2 focus-within:ring-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50 peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-neutral-400 peer-focus-visible:ring-offset-2 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800 dark:peer-focus-visible:ring-offset-neutral-950"
         >
           <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
           Ajouter une image

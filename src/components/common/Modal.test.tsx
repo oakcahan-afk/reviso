@@ -94,6 +94,43 @@ describe('Modal', () => {
     expect(input).toHaveFocus();
   });
 
+  test('ignore les éléments focusables dans un ancêtre display: none lors du piège Tab / Shift+Tab', async () => {
+    const user = userEvent.setup();
+    render(
+      <Modal open onClose={() => {}} title="Ancêtre masqué">
+        <button type="button">Premier visible</button>
+        <button type="button">Dernier visible</button>
+        <div style={{ display: 'none' }}>
+          <button type="button">Bouton masqué</button>
+        </div>
+        <div style={{ visibility: 'hidden' }}>
+          <button type="button">Bouton invisible</button>
+        </div>
+      </Modal>,
+    );
+
+    const closeBtn = screen.getByRole('button', { name: 'Fermer' });
+    const firstVisible = screen.getByRole('button', { name: 'Premier visible' });
+    const lastVisible = screen.getByRole('button', { name: 'Dernier visible' });
+
+    closeBtn.focus();
+    expect(closeBtn).toHaveFocus();
+
+    await user.tab();
+    expect(firstVisible).toHaveFocus();
+
+    await user.tab();
+    expect(lastVisible).toHaveFocus();
+
+    // Tab depuis le dernier visible boucle vers Fermer (jamais le bouton masqué)
+    await user.tab();
+    expect(closeBtn).toHaveFocus();
+
+    // Shift+Tab depuis Fermer boucle vers le dernier visible (jamais le bouton masqué)
+    await user.tab({ shift: true });
+    expect(lastVisible).toHaveFocus();
+  });
+
   test('closeDisabled bloque Échap, le bouton Fermer et le clic fond', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

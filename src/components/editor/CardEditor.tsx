@@ -645,6 +645,7 @@ export function CardEditor({
     setSavedNotice(null);
     updateSubmitting(true);
 
+    let saved: Card;
     try {
       const payload = {
         chapterId: selectedChapterId,
@@ -667,37 +668,37 @@ export function CardEditor({
         newMedia: collectNewMedia(),
       };
 
-      const saved =
+      saved =
         mode === 'create'
           ? await createCard(payload)
           : initialCard
             ? await updateCard(initialCard.id, payload)
             : await createCard(payload);
-
-      updateSubmitting(false);
-
-      if (saveAndContinue && mode === 'create') {
-        resetDraftPreservingLocationAndType();
-        setSavedNotice('Carte enregistrée');
-        onSaved?.(saved);
-        return;
-      }
-
-      if (mode === 'create' && !onSaved) {
-        resetDraftPreservingLocationAndType();
-        setSavedNotice('Carte enregistrée');
-        return;
-      }
-
-      onSaved?.(saved);
     } catch (err) {
-      updateSubmitting(false);
       if (err instanceof CardError) {
         setSubmitError(err.message);
       } else {
         setSubmitError("Impossible d'enregistrer la carte.");
       }
+      return;
+    } finally {
+      updateSubmitting(false);
     }
+
+    if (saveAndContinue && mode === 'create') {
+      resetDraftPreservingLocationAndType();
+      setSavedNotice('Carte enregistrée');
+      onSaved?.(saved);
+      return;
+    }
+
+    if (mode === 'create' && !onSaved) {
+      resetDraftPreservingLocationAndType();
+      setSavedNotice('Carte enregistrée');
+      return;
+    }
+
+    onSaved?.(saved);
   };
 
   const handleSubmit = (e: FormEvent) => {

@@ -303,6 +303,16 @@ export function OcclusionEditor({
     }
   };
 
+  const fileInput = (
+    <input
+      id={fileInputId}
+      type="file"
+      accept="image/*"
+      onChange={handleFileChange}
+      className="sr-only"
+    />
+  );
+
   return (
     <div onPaste={handlePaste} className="space-y-4">
       <div className="space-y-1.5">
@@ -322,14 +332,6 @@ export function OcclusionEditor({
           className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-500 dark:focus:ring-neutral-700"
         />
       </div>
-
-      <input
-        id={fileInputId}
-        type="file"
-        accept="image/*"
-        onChange={handleFileChange}
-        className="sr-only"
-      />
 
       {!image ? (
         <div
@@ -357,8 +359,9 @@ export function OcclusionEditor({
           </p>
           <label
             htmlFor={fileInputId}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-neutral-400 has-[:focus-visible]:ring-offset-2 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200 dark:has-[:focus-visible]:ring-offset-neutral-950"
           >
+            {fileInput}
             Choisir une image
           </label>
         </div>
@@ -368,8 +371,9 @@ export function OcclusionEditor({
             <div className="flex flex-wrap items-center gap-2">
               <label
                 htmlFor={fileInputId}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50 has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-neutral-400 has-[:focus-visible]:ring-offset-2 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800 dark:has-[:focus-visible]:ring-offset-neutral-950"
               >
+                {fileInput}
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 Remplacer
               </label>

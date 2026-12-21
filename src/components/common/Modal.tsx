@@ -29,11 +29,23 @@ const FOCUSABLE_SELECTOR =
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
     (el) => {
-      if (el.hidden || el.closest('[hidden]')) return false;
-      if (el.getAttribute('aria-hidden') === 'true') return false;
-      if (el.closest('[aria-hidden="true"]')) return false;
-      const style = window.getComputedStyle(el);
-      return style.display !== 'none' && style.visibility !== 'hidden';
+      let cur: HTMLElement | null = el;
+      while (cur && cur !== container) {
+        if (
+          cur.hidden ||
+          cur.hasAttribute('hidden') ||
+          cur.hasAttribute('inert') ||
+          cur.getAttribute('aria-hidden') === 'true'
+        ) {
+          return false;
+        }
+        const style = window.getComputedStyle(cur);
+        if (style.display === 'none' || style.visibility === 'hidden') {
+          return false;
+        }
+        cur = cur.parentElement;
+      }
+      return true;
     },
   );
 }
