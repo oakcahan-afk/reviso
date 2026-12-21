@@ -375,9 +375,11 @@ describe('ToolsPage — Phase 4 (Carnet de questions, Chronomètre, Paramètres)
       vi.advanceTimersByTime(10 * 60 * 1000);
     });
 
-    expect(await within(timerPanel).findByRole('status')).toHaveTextContent(
-      /Cycle Pomodoro terminé \(10 min enregistrées\)/,
-    );
+    await waitFor(() => {
+      expect(within(timerPanel).getByRole('status')).toHaveTextContent(
+        /Cycle Pomodoro terminé \(10 min enregistrées\)/,
+      );
+    });
     expect(
       within(timerPanel).getByRole('button', { name: 'Démarrer la pause' }),
     ).toBeInTheDocument();

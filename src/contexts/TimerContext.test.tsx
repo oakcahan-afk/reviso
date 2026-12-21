@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -13,6 +14,7 @@ import { formatClockMmSs, useTimer } from './timerTypes';
 
 function TimerProbe() {
   const timer = useTimer();
+  const [stopError, setStopError] = useState('');
   return (
     <div>
       <span data-testid="mode">{timer.mode}</span>
@@ -22,6 +24,7 @@ function TimerProbe() {
       <span data-testid="elapsed">{timer.elapsedSeconds}</span>
       <span data-testid="display">{formatClockMmSs(timer.displaySeconds)}</span>
       <span data-testid="notice">{timer.lastNotice ?? ''}</span>
+      <span data-testid="stop-error">{stopError}</span>
       <button type="button" onClick={() => timer.setMode('pomodoro')}>
         Mode Pomodoro
       </button>
@@ -43,7 +46,15 @@ function TimerProbe() {
       <button type="button" onClick={() => timer.resume()}>
         Resume
       </button>
-      <button type="button" onClick={() => void timer.stopAndSave()}>
+      <button
+        type="button"
+        onClick={() => {
+          setStopError('');
+          void timer.stopAndSave().catch((err: unknown) => {
+            setStopError(err instanceof Error ? err.message : 'error');
+          });
+        }}
+      >
         StopAndSave
       </button>
       <button type="button" onClick={() => timer.startBreak()}>
@@ -160,10 +171,10 @@ describe('TimerContext & FloatingTimerBar', () => {
     expect(screen.getByTestId('display')).toHaveTextContent('02:30');
 
     await user.click(screen.getByRole('button', { name: 'StopAndSave' }));
-    expect(screen.getByTestId('status')).toHaveTextContent('idle');
-    expect(screen.getByTestId('display')).toHaveTextContent('00:00');
 
     await waitFor(async () => {
+      expect(screen.getByTestId('status')).toHaveTextContent('idle');
+      expect(screen.getByTestId('display')).toHaveTextContent('00:00');
       const sessions = await db.studySessions.toArray();
       expect(sessions).toHaveLength(1);
       expect(sessions[0].mode).toBe('stopwatch');
@@ -523,5 +534,194 @@ describe('TimerContext & FloatingTimerBar', () => {
       );
       expect(activity?.studySeconds).toBe(30);
     });
+  });
+
+  test('7. Pomodoro repris en retard (T+45 min via visibilitychange) enregistre endedAt à T+25 min', async () => {
+    const baseMs = new Date(2026, 4, 15, 23, 45, 0, 0).getTime();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(baseMs);
+
+    render(
+      <TimerProvider>
+        <TimerProbe />
+      </TimerProvider>,
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Mode Pomodoro' }));
+    await user.click(screen.getByRole('button', { name: 'Durations 25/5' }));
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+
+    // Réveil 45 min plus tard (le Pomodoro s'est terminé à T+25 min)
+    await act(async () => {
+      vi.setSystemTime(baseMs + 45 * 60 * 1000);
+      setDocumentVisibility('visible');
+    });
+
+    const expectedEndedAt = new Date(baseMs + 25 * 60 * 1000).toISOString();
+
+    await waitFor(async () => {
+      const sessions = await db.studySessions.toArray();
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0].mode).toBe('pomodoro');
+      expect(sessions[0].durationSeconds).toBe(1500);
+      expect(sessions[0].endedAt).toBe(expectedEndedAt);
+    });
+  });
+
+  test('8. stopAndSave en erreur DB : conserve elapsedSeconds en pause et permet de réessayer ensuite', async () => {
+    const baseMs = new Date(2026, 4, 15, 18, 0, 0, 0).getTime();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(baseMs);
+
+    const addSpy = vi
+      .spyOn(db.studySessions, 'add')
+      .mockRejectedValueOnce(new Error('DB write failed'));
+
+    render(
+      <TimerProvider>
+        <TimerProbe />
+      </TimerProvider>,
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+
+    act(() => {
+      vi.advanceTimersByTime(90_000);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'StopAndSave' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('stop-error')).toHaveTextContent(
+        'DB write failed',
+      );
+      expect(screen.getByTestId('status')).toHaveTextContent('paused');
+      expect(screen.getByTestId('elapsed')).toHaveTextContent('90');
+      expect(screen.getByTestId('display')).toHaveTextContent('01:30');
+      expect(screen.getByTestId('notice')).toHaveTextContent(
+        "Impossible d'enregistrer la session. Votre temps est conservé, réessayez.",
+      );
+    });
+
+    const persisted = JSON.parse(
+      localStorage.getItem('reviso-active-timer-v1') ?? '{}',
+    ) as { status?: string; accumulatedSeconds?: number };
+    expect(persisted.status).toBe('paused');
+    expect(persisted.accumulatedSeconds).toBe(90);
+    expect(await db.studySessions.toArray()).toHaveLength(0);
+
+    addSpy.mockRestore();
+
+    // Nouvelle tentative après rétablissement de la DB
+    await user.click(screen.getByRole('button', { name: 'StopAndSave' }));
+
+    await waitFor(async () => {
+      expect(screen.getByTestId('status')).toHaveTextContent('idle');
+      expect(screen.getByTestId('display')).toHaveTextContent('00:00');
+      expect(screen.getByTestId('notice')).toHaveTextContent('');
+      const sessions = await db.studySessions.toArray();
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0].durationSeconds).toBe(90);
+    });
+  });
+
+  test('9. FloatingTimerBar Terminer en erreur DB : aucune promesse non gérée et notice affichée', async () => {
+    const baseMs = new Date(2026, 4, 15, 19, 0, 0, 0).getTime();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(baseMs);
+
+    const addSpy = vi
+      .spyOn(db.studySessions, 'add')
+      .mockRejectedValueOnce(new Error('DB write failed'));
+
+    const unhandledRejections: unknown[] = [];
+    const onUnhandled = (event: PromiseRejectionEvent) => {
+      unhandledRejections.push(event.reason);
+    };
+    window.addEventListener('unhandledrejection', onUnhandled);
+
+    try {
+      localStorage.setItem(
+        'reviso-active-timer-v1',
+        JSON.stringify({
+          mode: 'stopwatch',
+          phase: 'work',
+          status: 'running',
+          subjectId: null,
+          workMinutes: 25,
+          breakMinutes: 5,
+          accumulatedSeconds: 60,
+          startedAtMs: baseMs,
+          sessionStartedAtIso: new Date(baseMs - 60_000).toISOString(),
+          lastNotice: null,
+        }),
+      );
+
+      renderWithRouter('/');
+      const timerRegion = await screen.findByRole('region', {
+        name: /chronomètre/i,
+      });
+
+      const user = userEvent.setup();
+      await user.click(
+        within(timerRegion).getByRole('button', { name: /terminer/i }),
+      );
+
+      await waitFor(() => {
+        expect(
+          within(timerRegion).getByText(
+            "Impossible d'enregistrer la session. Votre temps est conservé, réessayez.",
+          ),
+        ).toBeInTheDocument();
+        expect(
+          within(timerRegion).getByRole('button', { name: /reprendre/i }),
+        ).toBeInTheDocument();
+      });
+
+      expect(unhandledRejections).toHaveLength(0);
+    } finally {
+      window.removeEventListener('unhandledrejection', onUnhandled);
+      addSpy.mockRestore();
+    }
+  });
+
+  test('10. checkAndAdvance en erreur DB : met à jour lastNotice avec le message d’échec au lieu de prétendre enregistré', async () => {
+    const baseMs = new Date(2026, 4, 15, 20, 0, 0, 0).getTime();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(baseMs);
+
+    const addSpy = vi
+      .spyOn(db.studySessions, 'add')
+      .mockRejectedValueOnce(new Error('DB write failed'));
+
+    try {
+      render(
+        <TimerProvider>
+          <TimerProbe />
+        </TimerProvider>,
+      );
+
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Mode Pomodoro' }));
+      await user.click(screen.getByRole('button', { name: 'Durations 25/5' }));
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+
+      await act(async () => {
+        vi.setSystemTime(baseMs + 25 * 60 * 1000 + 1000);
+        setDocumentVisibility('visible');
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('phase')).toHaveTextContent('break');
+        expect(screen.getByTestId('status')).toHaveTextContent('paused');
+        expect(screen.getByTestId('notice')).toHaveTextContent(
+          "Cycle Pomodoro terminé, mais l'enregistrement local a échoué.",
+        );
+      });
+    } finally {
+      addSpy.mockRestore();
+    }
   });
 });

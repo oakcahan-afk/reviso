@@ -327,6 +327,47 @@ describe('mergeTimeIntervals & computeStudyTimeStats', () => {
       { subjectId: null, name: 'Général', seconds: 600 },
     ]);
   });
+
+  it('clamps paused stopwatch wall-clock span to durationSeconds and preserves review sessions done during the pause', () => {
+    const bio = makeNode({ id: 'bio', type: 'subject', name: 'Biochimie', color: '#10b981' });
+    const anat = makeNode({ id: 'anat', type: 'subject', name: 'Anatomie', color: '#3b82f6' });
+    const index = buildNodeIndex([bio, anat]);
+    const now = new Date(2026, 4, 13, 16, 0, 0);
+
+    const sessions: StudySession[] = [
+      // Chronomètre démarré à 10:00, en pause 50 min, repris et arrêté à 11:10 -> 20 min effectives
+      {
+        id: 'sw-paused',
+        subjectId: 'bio',
+        mode: 'stopwatch',
+        durationSeconds: 1200,
+        startedAt: new Date(2026, 4, 13, 10, 0, 0).toISOString(),
+        endedAt: new Date(2026, 4, 13, 11, 10, 0).toISOString(),
+      },
+      // Session de révision faite pendant la pause (10:20 - 10:40)
+      {
+        id: 'rev-during-pause',
+        subjectId: 'anat',
+        mode: 'review',
+        durationSeconds: 1200,
+        cardsReviewed: 15,
+        startedAt: new Date(2026, 4, 13, 10, 20, 0).toISOString(),
+        endedAt: new Date(2026, 4, 13, 10, 40, 0).toISOString(),
+      },
+    ];
+
+    const activities: DailyActivity[] = [
+      { date: '2026-05-13', cardsReviewed: 15, studySeconds: 2400 },
+    ];
+
+    const stats = computeStudyTimeStats(sessions, activities, index, now);
+    expect(stats.todaySeconds).toBe(2400);
+    expect(stats.weekSeconds).toBe(2400);
+    expect(stats.bySubject).toEqual([
+      { subjectId: 'anat', name: 'Anatomie', color: '#3b82f6', seconds: 1200 },
+      { subjectId: 'bio', name: 'Biochimie', color: '#10b981', seconds: 1200 },
+    ]);
+  });
 });
 
 describe('getSubjectsWithDueCards & formatDurationHuman', () => {

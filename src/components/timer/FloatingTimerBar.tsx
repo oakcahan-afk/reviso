@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { Check, Coffee, Pause, Play, SkipForward, Timer, X } from 'lucide-react';
 import { formatClockMmSs, useTimer } from '../../contexts/timerTypes';
@@ -14,10 +15,24 @@ export function FloatingTimerBar({
 }: FloatingTimerBarProps) {
   const timer = useTimer();
   const nodeIndex = useNodeIndex();
+  const [isSaving, setIsSaving] = useState(false);
 
   if (timer.status === 'idle' && timer.lastNotice === null) {
     return null;
   }
+
+  const handleStopAndSave = () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    void timer
+      .stopAndSave()
+      .catch(() => {
+        /* handled via timer.lastNotice */
+      })
+      .finally(() => {
+        setIsSaving(false);
+      });
+  };
 
   const subject =
     timer.subjectId && nodeIndex ? nodeIndex.byId.get(timer.subjectId) : undefined;
@@ -166,11 +181,12 @@ export function FloatingTimerBar({
               {timer.phase === 'work' ? (
                 <button
                   type="button"
-                  onClick={() => void timer.stopAndSave()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  disabled={isSaving}
+                  onClick={handleStopAndSave}
+                  className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
                 >
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  Terminer
+                  {isSaving ? 'Enregistrement…' : 'Terminer'}
                 </button>
               ) : (
                 <button

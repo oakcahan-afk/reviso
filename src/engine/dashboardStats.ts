@@ -169,14 +169,14 @@ function subtractIntervals(
 function sessionToInterval(session: StudySession): TimeInterval | null {
   const endMs = new Date(session.endedAt).getTime();
   if (Number.isNaN(endMs)) return null;
+  if (!Number.isFinite(session.durationSeconds) || session.durationSeconds <= 0) {
+    return null;
+  }
 
+  const durationMs = session.durationSeconds * 1000;
   let startMs = new Date(session.startedAt).getTime();
-  if (Number.isNaN(startMs) || startMs >= endMs) {
-    if (session.durationSeconds > 0) {
-      startMs = endMs - session.durationSeconds * 1000;
-    } else {
-      return null;
-    }
+  if (Number.isNaN(startMs) || startMs >= endMs || endMs - startMs > durationMs) {
+    startMs = endMs - durationMs;
   }
 
   return endMs > startMs ? { startMs, endMs } : null;

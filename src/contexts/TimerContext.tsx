@@ -32,6 +32,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
 
   const stateRef = useRef<TimerPersistedState>(state);
   const completingRef = useRef<boolean>(false);
+  const savingRef = useRef<boolean>(false);
 
   const commitState = useCallback((next: TimerPersistedState) => {
     stateRef.current = next;
@@ -45,7 +46,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
 
   const checkAndAdvance = useCallback(() => {
     const current = stateRef.current;
-    if (current.status !== 'running') {
+    if (current.status !== 'running' || savingRef.current) {
       return;
     }
 
@@ -64,10 +65,25 @@ export function TimerProvider({ children }: { children: ReactNode }) {
       }
 
       completingRef.current = true;
+      const remainingWorkSeconds = Math.max(
+        0,
+        targetSeconds - current.accumulatedSeconds,
+      );
+      const completedAtMs =
+        current.startedAtMs !== null
+          ? Math.min(
+              currentNow,
+              current.startedAtMs + remainingWorkSeconds * 1000,
+            )
+          : currentNow;
       const startedAt =
         current.sessionStartedAtIso ??
-        new Date(currentNow - targetSeconds * 1000).toISOString();
-      const endedAt = new Date(currentNow).toISOString();
+        new Date(completedAtMs - targetSeconds * 1000).toISOString();
+      const endedAt = new Date(completedAtMs).toISOString();
+      const pendingNotice = 'Cycle Pomodoro terminé — pause prête.';
+      const savedNotice = `Cycle Pomodoro terminé (${current.workMinutes} min enregistrées) — pause prête.`;
+      const errorNotice =
+        "Cycle Pomodoro terminé, mais l'enregistrement local a échoué.";
       const nextState: TimerPersistedState = {
         ...current,
         phase: 'break',
@@ -75,7 +91,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
         accumulatedSeconds: 0,
         startedAtMs: null,
         sessionStartedAtIso: null,
-        lastNotice: `Cycle Pomodoro terminé (${current.workMinutes} min enregistrées) — pause prête.`,
+        lastNotice: pendingNotice,
       };
       commitState(nextState);
 
@@ -86,8 +102,21 @@ export function TimerProvider({ children }: { children: ReactNode }) {
         startedAt,
         endedAt,
       })
+        .then(() => {
+          const latest = stateRef.current;
+          if (latest.lastNotice === pendingNotice) {
+            commitState({
+              ...latest,
+              lastNotice: savedNotice,
+            });
+          }
+        })
         .catch(() => {
-          // Non-blocking: ne bloque pas la transition vers la pause
+          const latest = stateRef.current;
+          commitState({
+            ...latest,
+            lastNotice: errorNotice,
+          });
         })
         .finally(() => {
           completingRef.current = false;
@@ -235,7 +264,9 @@ export function TimerProvider({ children }: { children: ReactNode }) {
 
   const stopAndSave = useCallback(async () => {
     const current = stateRef.current;
-    if (current.status === 'idle') return;
+    if (current.status === 'idle' || savingRef.current) return;
+
+    savingRef.current = true;
     const currentNow = Date.now();
     setNowMs(currentNow);
     const elapsed = computeElapsedSeconds(current, currentNow);
@@ -246,24 +277,39 @@ export function TimerProvider({ children }: { children: ReactNode }) {
       new Date(currentNow - elapsed * 1000).toISOString();
     const endedAt = new Date(currentNow).toISOString();
 
-    commitState({
-      ...current,
-      phase: 'work',
-      status: 'idle',
-      accumulatedSeconds: 0,
-      startedAtMs: null,
-      sessionStartedAtIso: null,
-      lastNotice: null,
-    });
+    try {
+      if (shouldRecord) {
+        await recordTimerSession({
+          subjectId: current.subjectId ?? undefined,
+          mode: current.mode,
+          durationSeconds: elapsed,
+          startedAt,
+          endedAt,
+        });
+      }
 
-    if (shouldRecord) {
-      await recordTimerSession({
-        subjectId: current.subjectId ?? undefined,
-        mode: current.mode,
-        durationSeconds: elapsed,
-        startedAt,
-        endedAt,
+      commitState({
+        ...current,
+        phase: 'work',
+        status: 'idle',
+        accumulatedSeconds: 0,
+        startedAtMs: null,
+        sessionStartedAtIso: null,
+        lastNotice: null,
       });
+    } catch (error) {
+      commitState({
+        ...current,
+        status: 'paused',
+        accumulatedSeconds: elapsed,
+        startedAtMs: null,
+        sessionStartedAtIso: startedAt,
+        lastNotice:
+          "Impossible d'enregistrer la session. Votre temps est conservé, réessayez.",
+      });
+      throw error;
+    } finally {
+      savingRef.current = false;
     }
   }, [commitState]);
 
