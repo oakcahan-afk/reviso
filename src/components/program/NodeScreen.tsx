@@ -17,7 +17,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, Play, Plus } from 'lucide-react';
+import { Archive, FileText, Play, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { db } from '../../db/database';
 import {
@@ -26,10 +26,12 @@ import {
   deleteNodeCascade,
   moveNode,
   setArchived,
+  setManualMastery,
   setSeenInClass,
   updateNode,
 } from '../../db/hierarchy';
 import { DEFAULT_SETTINGS } from '../../db/settings';
+import { findSheetForNode } from '../../db/studySheets';
 import { countAnnalesByNode } from '../../engine/annales';
 import {
   CHILD_TYPE,
@@ -38,6 +40,7 @@ import {
   getNodeEffectiveState,
   type NodeIndex,
 } from '../../engine/hierarchy';
+import { computeNodeMastery } from '../../engine/mastery';
 import { buildDailyQueue } from '../../engine/sessionQueue';
 import type {
   Card,
@@ -45,15 +48,18 @@ import type {
   HierarchyNode,
   NodeType,
   StudySessionConfig,
+  StudySheet,
 } from '../../types';
 import { LoadDemoButton } from '../common/LoadDemoButton';
 import { Switch } from '../common/Switch';
+import { StudySheetModal } from '../sheets/StudySheetModal';
 import { resolveScopeSubjectId } from '../training/scopeHelpers';
 import { CardListSection } from './CardListSection';
 import { ColorDialog } from './ColorDialog';
 import { DeleteNodeDialog } from './DeleteNodeDialog';
 import { ExamDateDialog } from './ExamDateDialog';
 import { GradingScaleDialog } from './GradingScaleDialog';
+import { MasteryPicker } from './MasteryBadge';
 import { NameDialog } from './NameDialog';
 import { NodeActionsMenu } from './NodeActionsMenu';
 import { NodeRow, type NodeRowProps } from './NodeRow';
@@ -81,6 +87,7 @@ const CREATE_TITLE: Record<NodeType, string> = {
 
 const EMPTY_CARDS: Card[] = [];
 const EMPTY_PROGRESS: CardProgress[] = [];
+const EMPTY_SHEETS: StudySheet[] = [];
 
 function capitalize(text: string): string {
   return text.length > 0 ? text[0].toUpperCase() + text.slice(1) : text;
@@ -142,15 +149,18 @@ export function NodeScreen({
   const [gradingScaleTarget, setGradingScaleTarget] =
     useState<HierarchyNode | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<HierarchyNode | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const cards = useLiveQuery(() => db.cards.toArray());
   const progressList = useLiveQuery(() => db.cardProgress.toArray());
+  const studySheets = useLiveQuery(() => db.studySheets.toArray());
   const settings = useLiveQuery(
     async () => (await db.appSettings.get('settings')) ?? DEFAULT_SETTINGS,
   );
 
   const allCards = cards ?? EMPTY_CARDS;
+  const allSheets = studySheets ?? EMPTY_SHEETS;
   const activeSettings = settings ?? DEFAULT_SETTINGS;
 
   const progressMap = useMemo(() => {
@@ -370,6 +380,28 @@ export function NodeScreen({
     (currentState.paused || currentState.pausedInherited);
   const isHeaderPauseable =
     currentNode?.type === 'chapter' || currentNode?.type === 'subchapter';
+  const currentMastery =
+    currentNode !== undefined && isHeaderPauseable
+      ? computeNodeMastery(
+          currentNode,
+          allCards,
+          progressMap,
+          index,
+          annaleCounts,
+        )
+      : null;
+  const sheetChapterId =
+    currentNode?.type === 'chapter'
+      ? currentNode.id
+      : currentNode?.type === 'subchapter'
+        ? (currentNode.parentId ?? null)
+        : null;
+  const sheetSubchapterId =
+    currentNode?.type === 'subchapter' ? currentNode.id : null;
+  const currentSheet =
+    sheetChapterId !== null
+      ? findSheetForNode(allSheets, sheetChapterId, sheetSubchapterId)
+      : undefined;
   const showHeaderExamDate =
     currentNode !== undefined &&
     (currentNode.type === 'semester' || currentNode.type === 'subject') &&
@@ -409,11 +441,19 @@ export function NodeScreen({
                 {currentNode.name}
               </h1>
             </div>
-            {(showHeaderExamDate ||
+            {(currentMastery !== null ||
+              showHeaderExamDate ||
               showHeaderAnnaleBadge ||
               isHeaderArchived ||
               isHeaderPaused) && (
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {currentMastery !== null && (
+                  <MasteryPicker
+                    nodeId={currentNode.id}
+                    stats={currentMastery}
+                    onSelect={(level) => setManualMastery(currentNode.id, level)}
+                  />
+                )}
                 {showHeaderExamDate && currentNode.examDate && (
                   <span
                     title={currentNode.examDate}
@@ -442,7 +482,21 @@ export function NodeScreen({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex flex-wrap shrink-0 items-center gap-3">
+            {sheetChapterId !== null && (
+              <button
+                type="button"
+                onClick={() => setSheetOpen(true)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
+                  currentSheet !== undefined
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-900/60'
+                    : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Fiche de synthèse</span>
+              </button>
+            )}
             {showHeaderReviewButton && (
               <button
                 type="button"
@@ -573,6 +627,16 @@ export function NodeScreen({
                 <div className="space-y-2">
                   {visibleChildren.map((child) => {
                     const childQueue = childDailyQueues.get(child.id);
+                    const childMastery =
+                      child.type === 'chapter' || child.type === 'subchapter'
+                        ? computeNodeMastery(
+                            child,
+                            allCards,
+                            progressMap,
+                            index,
+                            annaleCounts,
+                          )
+                        : undefined;
                     return (
                       <SortableNodeRow
                         key={child.id}
@@ -582,6 +646,7 @@ export function NodeScreen({
                         state={getNodeEffectiveState(index, child.id)}
                         dueCount={childQueue?.length}
                         annaleCount={annaleCounts.get(child.id) ?? 0}
+                        mastery={childMastery}
                         onReview={
                           childQueue !== undefined
                             ? (target) => launchNodeReview(target, childQueue)
@@ -663,6 +728,16 @@ export function NodeScreen({
         onConfirm={handleDelete}
         onClose={() => setDeleteTarget(null)}
       />
+
+      {currentNode && sheetChapterId !== null && (
+        <StudySheetModal
+          open={sheetOpen}
+          chapterId={sheetChapterId}
+          subchapterId={sheetSubchapterId}
+          nodeName={currentNode.name}
+          onClose={() => setSheetOpen(false)}
+        />
+      )}
     </div>
   );
 }

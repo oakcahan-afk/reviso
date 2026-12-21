@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Breadcrumb } from '../components/program/Breadcrumb';
+import { MasteryTableView } from '../components/program/MasteryTableView';
 import { NameDialog } from '../components/program/NameDialog';
 import { NodeScreen } from '../components/program/NodeScreen';
 import { ProgramTree } from '../components/program/ProgramTree';
@@ -24,11 +25,14 @@ export function ProgramPage() {
   const params = useParams<{ nodeId?: string }>();
   const nodeId = params.nodeId ?? null;
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const index = useNodeIndex();
   const [showArchived, setShowArchived] = useState(readInitialShowArchived);
   const [createYearOpen, setCreateYearOpen] = useState(false);
   const [prevNodeId, setPrevNodeId] = useState(nodeId);
+
+  const view = searchParams.get('view') === 'table' ? 'table' : 'tree';
 
   if (nodeId !== prevNodeId) {
     setPrevNodeId(nodeId);
@@ -44,6 +48,19 @@ export function ProgramPage() {
     } catch {
       // Ignore storage errors in restricted environments.
     }
+  };
+
+  const handleSelectView = (nextView: 'tree' | 'table') => {
+    setCreateYearOpen(false);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (nextView === 'table') {
+        next.set('view', 'table');
+      } else {
+        next.delete('view');
+      }
+      return next;
+    });
   };
 
   const handleNavigate = (id: string | null) => {
@@ -67,6 +84,39 @@ export function ProgramPage() {
   const ancestors =
     nodeId !== null && currentNode ? getAncestors(index, nodeId) : [];
 
+  const viewToggle = (
+    <div
+      role="group"
+      aria-label="Mode d'affichage du programme"
+      className="inline-flex rounded-lg border border-neutral-200 bg-neutral-100/80 p-0.5 dark:border-neutral-800 dark:bg-neutral-900"
+    >
+      <button
+        type="button"
+        aria-pressed={view === 'tree'}
+        onClick={() => handleSelectView('tree')}
+        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
+          view === 'tree'
+            ? 'bg-white text-neutral-950 shadow-xs dark:bg-neutral-800 dark:text-neutral-50'
+            : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200'
+        }`}
+      >
+        Arborescence
+      </button>
+      <button
+        type="button"
+        aria-pressed={view === 'table'}
+        onClick={() => handleSelectView('table')}
+        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
+          view === 'table'
+            ? 'bg-white text-neutral-950 shadow-xs dark:bg-neutral-800 dark:text-neutral-50'
+            : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200'
+        }`}
+      >
+        Tableau de suivi
+      </button>
+    </div>
+  );
+
   const archivedToggle = (
     <label className="inline-flex cursor-pointer select-none items-center gap-2 text-xs font-medium text-neutral-600 dark:text-neutral-400">
       <input
@@ -83,16 +133,19 @@ export function ProgramPage() {
     return (
       <section className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 pb-3 dark:border-neutral-800">
-          <button
-            type="button"
-            onClick={() => handleNavigate(null)}
-            className="rounded text-lg font-semibold tracking-tight text-neutral-900 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:text-neutral-100 dark:hover:text-neutral-300"
-          >
-            Programme
-          </button>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => handleNavigate(null)}
+              className="rounded text-lg font-semibold tracking-tight text-neutral-900 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:text-neutral-100 dark:hover:text-neutral-300"
+            >
+              Programme
+            </button>
+            {viewToggle}
+          </div>
           <div className="flex items-center gap-4">
             {archivedToggle}
-            {nodeId !== null && (
+            {nodeId !== null && view === 'tree' && (
               <button
                 type="button"
                 aria-label="+ Année"
@@ -106,36 +159,44 @@ export function ProgramPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-[320px_minmax(0,1fr)] items-start gap-6">
-          <aside className="sticky top-6 max-h-[calc(100vh-8rem)] overflow-y-auto rounded-xl border border-neutral-200/80 bg-neutral-50/40 p-2 dark:border-neutral-800 dark:bg-neutral-900/30">
-            <ProgramTree
-              index={index}
-              selectedId={nodeId}
-              showArchived={showArchived}
-              onSelect={handleNavigate}
-            />
-          </aside>
+        {view === 'table' ? (
+          <MasteryTableView
+            index={index}
+            showArchived={showArchived}
+            onNavigateToNode={handleNavigate}
+          />
+        ) : (
+          <div className="grid grid-cols-[320px_minmax(0,1fr)] items-start gap-6">
+            <aside className="sticky top-6 max-h-[calc(100vh-8rem)] overflow-y-auto rounded-xl border border-neutral-200/80 bg-neutral-50/40 p-2 dark:border-neutral-800 dark:bg-neutral-900/30">
+              <ProgramTree
+                index={index}
+                selectedId={nodeId}
+                showArchived={showArchived}
+                onSelect={handleNavigate}
+              />
+            </aside>
 
-          <div className="min-w-0 space-y-4">
-            {currentNode && (
-              <Breadcrumb
-                ancestors={ancestors}
-                current={currentNode}
+            <div className="min-w-0 space-y-4">
+              {currentNode && (
+                <Breadcrumb
+                  ancestors={ancestors}
+                  current={currentNode}
+                  onNavigate={handleNavigate}
+                />
+              )}
+              <NodeScreen
+                key={nodeId ?? 'root'}
+                nodeId={nodeId}
+                index={index}
+                showArchived={showArchived}
                 onNavigate={handleNavigate}
               />
-            )}
-            <NodeScreen
-              key={nodeId ?? 'root'}
-              nodeId={nodeId}
-              index={index}
-              showArchived={showArchived}
-              onNavigate={handleNavigate}
-            />
+            </div>
           </div>
-        </div>
+        )}
 
         <NameDialog
-          open={createYearOpen && nodeId !== null}
+          open={createYearOpen && nodeId !== null && view === 'tree'}
           title="Nouvelle année"
           label="Nom"
           placeholder="Ex. Année"
@@ -151,7 +212,7 @@ export function ProgramPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          {currentNode && (
+          {view === 'tree' && currentNode && (
             <Breadcrumb
               ancestors={ancestors}
               current={currentNode}
@@ -159,16 +220,27 @@ export function ProgramPage() {
             />
           )}
         </div>
-        {archivedToggle}
+        <div className="flex flex-wrap items-center gap-3">
+          {viewToggle}
+          {archivedToggle}
+        </div>
       </div>
 
-      <NodeScreen
-        key={nodeId ?? 'root'}
-        nodeId={nodeId}
-        index={index}
-        showArchived={showArchived}
-        onNavigate={handleNavigate}
-      />
+      {view === 'table' ? (
+        <MasteryTableView
+          index={index}
+          showArchived={showArchived}
+          onNavigateToNode={handleNavigate}
+        />
+      ) : (
+        <NodeScreen
+          key={nodeId ?? 'root'}
+          nodeId={nodeId}
+          index={index}
+          showArchived={showArchived}
+          onNavigate={handleNavigate}
+        />
+      )}
     </section>
   );
 }

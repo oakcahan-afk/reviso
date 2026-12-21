@@ -1,8 +1,10 @@
 import type { ButtonHTMLAttributes, CSSProperties } from 'react';
 import { Archive, GripVertical, Play } from 'lucide-react';
 import type { NodeEffectiveState } from '../../engine/hierarchy';
+import type { NodeMasteryStats } from '../../engine/mastery';
 import type { HierarchyNode, NodeType } from '../../types';
 import { Switch } from '../common/Switch';
+import { MasteryBadge } from './MasteryBadge';
 import { NodeActionsMenu } from './NodeActionsMenu';
 import { formatChildCount, formatExamDate } from './labels';
 
@@ -20,6 +22,7 @@ export interface NodeRowProps {
   onDelete: (node: HierarchyNode) => void;
   dueCount?: number;
   annaleCount?: number;
+  mastery?: NodeMasteryStats;
   onReview?: (node: HierarchyNode) => void;
   onGradingScale?: (node: HierarchyNode) => void;
   rowRef?: (element: HTMLElement | null) => void;
@@ -42,6 +45,7 @@ export function NodeRow({
   onDelete,
   dueCount,
   annaleCount = 0,
+  mastery,
   onReview,
   onGradingScale,
   rowRef,
@@ -120,11 +124,15 @@ export function NodeRow({
         {(childCount > 0 ||
           showExamDate ||
           showAnnaleBadge ||
+          mastery !== undefined ||
           isArchived ||
           isPaused) && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
             {childType !== null && childCount > 0 && (
               <span>{formatChildCount(childType, childCount)}</span>
+            )}
+            {mastery !== undefined && (
+              <MasteryBadge stats={mastery} size="sm" />
             )}
             {showExamDate && node.examDate && (
               <span
