@@ -1,8 +1,18 @@
-import { useId, useState } from 'react';
+import {
+  forwardRef,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useState,
+} from 'react';
 import { AlertCircle, CheckCircle2, XCircle } from 'lucide-react';
 import type { Card, MediaItem } from '../../types';
 import { MathText } from '../common/MathText';
 import { CardMediaGallery } from './CardMediaGallery';
+
+export interface QcmViewHandle {
+  triggerPrimaryAction: () => boolean;
+}
 
 export interface QcmViewProps {
   card: Card;
@@ -10,42 +20,62 @@ export interface QcmViewProps {
   revealed: boolean;
   onRevealChange: (next: boolean) => void;
   onQcmSubmit?: (selectedOptionIds: string[]) => void;
+  selectedIds?: string[];
+  onSelectedIdsChange?: (selectedOptionIds: string[]) => void;
+  hideSubmitButton?: boolean;
 }
 
-export function QcmView({
-  card,
-  mediaMap,
-  revealed,
-  onRevealChange,
-  onQcmSubmit,
-}: QcmViewProps) {
+export const QcmView = forwardRef<QcmViewHandle, QcmViewProps>(function QcmView(
+  {
+    card,
+    mediaMap,
+    revealed,
+    onRevealChange,
+    onQcmSubmit,
+    selectedIds,
+    onSelectedIdsChange,
+    hideSubmitButton = false,
+  },
+  ref,
+) {
   const groupName = useId();
   const isMulti = card.type === 'qcm';
   const options = card.options ?? [];
 
-  const [selectedSet, setSelectedSet] = useState<Set<string>>(() => new Set());
+  const [internalSelectedSet, setInternalSelectedSet] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [prevRevealed, setPrevRevealed] = useState(revealed);
   if (prevRevealed !== revealed) {
     setPrevRevealed(revealed);
     if (!revealed) {
-      setSelectedSet(new Set());
+      setInternalSelectedSet(new Set());
     }
   }
 
+  const selectedSet = useMemo(
+    () =>
+      selectedIds !== undefined
+        ? new Set(selectedIds)
+        : internalSelectedSet,
+    [selectedIds, internalSelectedSet],
+  );
+
   const toggleOption = (optionId: string) => {
     if (revealed) return;
-    setSelectedSet((prev) => {
-      if (!isMulti) {
-        return new Set([optionId]);
-      }
-      const next = new Set(prev);
-      if (next.has(optionId)) {
-        next.delete(optionId);
-      } else {
-        next.add(optionId);
-      }
-      return next;
-    });
+    const next = new Set(isMulti ? selectedSet : []);
+    if (isMulti && next.has(optionId)) {
+      next.delete(optionId);
+    } else {
+      next.add(optionId);
+    }
+    if (selectedIds === undefined) {
+      setInternalSelectedSet(next);
+    }
+    const orderedIds = options
+      .filter((option) => next.has(option.id))
+      .map((option) => option.id);
+    onSelectedIdsChange?.(orderedIds);
   };
 
   const handleSubmit = () => {
@@ -55,6 +85,14 @@ export function QcmView({
     onQcmSubmit?.(orderedIds);
     onRevealChange(true);
   };
+
+  useImperativeHandle(ref, () => ({
+    triggerPrimaryAction: () => {
+      if (revealed) return false;
+      handleSubmit();
+      return true;
+    },
+  }));
 
   return (
     <div className="space-y-4">
@@ -144,9 +182,9 @@ export function QcmView({
                 </span>
 
                 {revealed && option.explanation && (
-                  <div className="border-t border-black/5 pt-1.5 text-xs leading-relaxed text-neutral-700 dark:border-white/10 dark:text-neutral-300">
+                  <span className="block border-t border-black/5 pt-1.5 text-xs leading-relaxed text-neutral-700 dark:border-white/10 dark:text-neutral-300">
                     <MathText text={option.explanation} />
-                  </div>
+                  </span>
                 )}
               </span>
             </label>
@@ -154,7 +192,7 @@ export function QcmView({
         })}
       </fieldset>
 
-      {!revealed && (
+      {!revealed && !hideSubmitButton && (
         <div className="pt-1">
           <button
             type="button"
@@ -167,4 +205,4 @@ export function QcmView({
       )}
     </div>
   );
-}
+});

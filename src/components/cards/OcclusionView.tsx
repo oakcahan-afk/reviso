@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { forwardRef, useImperativeHandle, useState } from 'react';
 import { Eye } from 'lucide-react';
 import type { Card, MediaItem } from '../../types';
 import { MathText } from '../common/MathText';
+
+export interface OcclusionViewHandle {
+  triggerPrimaryAction: () => boolean;
+}
 
 export interface OcclusionViewProps {
   card: Card;
@@ -10,12 +14,10 @@ export interface OcclusionViewProps {
   onRevealChange: (next: boolean) => void;
 }
 
-export function OcclusionView({
-  card,
-  mediaMap,
-  revealed,
-  onRevealChange,
-}: OcclusionViewProps) {
+export const OcclusionView = forwardRef<
+  OcclusionViewHandle,
+  OcclusionViewProps
+>(function OcclusionView({ card, mediaMap, revealed, onRevealChange }, ref) {
   const rects = card.occlusionRects ?? [];
   const mode = card.occlusionMode ?? 'one_by_one';
   const image = card.occlusionImageId
@@ -63,6 +65,18 @@ export function OcclusionView({
     if (!nextRect) return;
     revealRect(nextRect.id);
   };
+
+  useImperativeHandle(ref, () => ({
+    triggerPrimaryAction: () => {
+      if (rects.length === 0 || allRevealed) return false;
+      if (mode === 'one_by_one') {
+        revealNext();
+      } else {
+        revealAll();
+      }
+      return true;
+    },
+  }));
 
   const revealedLabeledRects = rects
     .map((rect, idx) => ({ rect, idx }))
@@ -176,4 +190,4 @@ export function OcclusionView({
       )}
     </div>
   );
-}
+});

@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react';
+import { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
 import { ChevronRight, Eye } from 'lucide-react';
 import type { Card, MediaItem } from '../../types';
 import { MathText } from '../common/MathText';
 import { CardMediaGallery } from './CardMediaGallery';
+
+export interface GuidedViewHandle {
+  triggerPrimaryAction: () => boolean;
+}
 
 export interface GuidedViewProps {
   card: Card;
@@ -11,12 +15,8 @@ export interface GuidedViewProps {
   onRevealChange: (next: boolean) => void;
 }
 
-export function GuidedView({
-  card,
-  mediaMap,
-  revealed,
-  onRevealChange,
-}: GuidedViewProps) {
+export const GuidedView = forwardRef<GuidedViewHandle, GuidedViewProps>(
+  function GuidedView({ card, mediaMap, revealed, onRevealChange }, ref) {
   const steps = useMemo(
     () => [...(card.guidedSteps ?? [])].sort((a, b) => a.order - b.order),
     [card.guidedSteps],
@@ -50,6 +50,18 @@ export function GuidedView({
     setUnlockedCount(steps.length);
     onRevealChange(true);
   };
+
+  useImperativeHandle(ref, () => ({
+    triggerPrimaryAction: () => {
+      if (revealed) return false;
+      if (unlockedCount < steps.length) {
+        revealNextStep();
+      } else {
+        revealAll();
+      }
+      return true;
+    },
+  }));
 
   return (
     <div className="space-y-5">
@@ -149,4 +161,4 @@ export function GuidedView({
       )}
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { Lightbulb } from 'lucide-react';
 import { CARD_TYPE_LABEL } from '../../engine/cardValidation';
 import type { Card, MediaItem } from '../../types';
@@ -9,6 +9,10 @@ import { GuidedView } from './GuidedView';
 import { OcclusionView } from './OcclusionView';
 import { QcmView } from './QcmView';
 
+export interface CardViewerHandle {
+  triggerPrimaryAction: () => boolean;
+}
+
 export interface CardViewerProps {
   card: Card;
   mediaMap: Map<string, MediaItem>;
@@ -18,59 +22,98 @@ export interface CardViewerProps {
   onHintVisibleChange?: (next: boolean) => void;
   hideHint?: boolean;
   onQcmSubmit?: (selectedOptionIds: string[]) => void;
+  qcmSelectedIds?: string[];
+  onQcmSelectedIdsChange?: (selectedOptionIds: string[]) => void;
+  hideSubmitButton?: boolean;
+  isWeakPoint?: boolean;
   className?: string;
 }
 
-export function CardViewer({
-  card,
-  mediaMap,
-  revealed,
-  onRevealChange,
-  hintVisible,
-  onHintVisibleChange,
-  hideHint = false,
-  onQcmSubmit,
-  className = '',
-}: CardViewerProps) {
-  const [internalRevealed, setInternalRevealed] = useState(false);
-  const [internalHintVisible, setInternalHintVisible] = useState(false);
-  const [prevCardId, setPrevCardId] = useState(card.id);
+export const CardViewer = forwardRef<CardViewerHandle, CardViewerProps>(
+  function CardViewer(
+    {
+      card,
+      mediaMap,
+      revealed,
+      onRevealChange,
+      hintVisible,
+      onHintVisibleChange,
+      hideHint = false,
+      onQcmSubmit,
+      qcmSelectedIds,
+      onQcmSelectedIdsChange,
+      hideSubmitButton = false,
+      isWeakPoint = false,
+      className = '',
+    },
+    ref,
+  ) {
+    const [internalRevealed, setInternalRevealed] = useState(false);
+    const [internalHintVisible, setInternalHintVisible] = useState(false);
+    const [prevCardId, setPrevCardId] = useState(card.id);
+    const activeViewRef = useRef<CardViewerHandle>(null);
 
-  if (prevCardId !== card.id) {
-    setPrevCardId(card.id);
-    setInternalRevealed(false);
-    setInternalHintVisible(false);
-  }
-
-  const isRevealed = revealed ?? internalRevealed;
-  const isHintVisible = hintVisible ?? internalHintVisible;
-  const showHintControl = Boolean(card.hint) && !hideHint;
-
-  const handleRevealChange = (next: boolean) => {
-    if (revealed === undefined) {
-      setInternalRevealed(next);
+    if (prevCardId !== card.id) {
+      setPrevCardId(card.id);
+      setInternalRevealed(false);
+      setInternalHintVisible(false);
     }
-    onRevealChange?.(next);
-  };
 
-  const handleHintToggle = () => {
-    const next = !isHintVisible;
-    if (hintVisible === undefined) {
-      setInternalHintVisible(next);
-    }
-    onHintVisibleChange?.(next);
-  };
+    const isRevealed = revealed ?? internalRevealed;
+    const isHintVisible = hintVisible ?? internalHintVisible;
+    const showHintControl = Boolean(card.hint) && !hideHint;
 
-  return (
-    <article
-      className={`space-y-4 rounded-2xl border border-neutral-200 bg-white p-5 text-neutral-900 shadow-xs dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 ${className}`}
-    >
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-            {CARD_TYPE_LABEL[card.type]}
-          </span>
-          {card.tags.map((tag) => (
+    const handleRevealChange = (next: boolean) => {
+      if (revealed === undefined) {
+        setInternalRevealed(next);
+      }
+      onRevealChange?.(next);
+    };
+
+    const handleHintToggle = () => {
+      const next = !isHintVisible;
+      if (hintVisible === undefined) {
+        setInternalHintVisible(next);
+      }
+      onHintVisibleChange?.(next);
+    };
+
+    useImperativeHandle(ref, () => ({
+      triggerPrimaryAction: () => {
+        if (card.type === 'flashcard' || card.type === 'cloze') {
+          if (!isRevealed) {
+            handleRevealChange(true);
+            return true;
+          }
+          return false;
+        }
+        if (
+          card.type === 'qcm' ||
+          card.type === 'qcs' ||
+          card.type === 'occlusion' ||
+          card.type === 'guided'
+        ) {
+          return activeViewRef.current?.triggerPrimaryAction() ?? false;
+        }
+        return false;
+      },
+    }));
+
+    return (
+      <article
+        className={`space-y-4 rounded-2xl border border-neutral-200 bg-white p-5 text-neutral-900 shadow-xs dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 ${className}`}
+      >
+        <header className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+              {CARD_TYPE_LABEL[card.type]}
+            </span>
+            {isWeakPoint && (
+              <span className="inline-flex items-center rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                Points faibles
+              </span>
+            )}
+            {card.tags.map((tag) => (
             <span
               key={tag}
               className="rounded-md border border-neutral-200 px-2 py-0.5 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
@@ -124,16 +167,21 @@ export function CardViewer({
         )}
         {(card.type === 'qcm' || card.type === 'qcs') && (
           <QcmView
+            ref={activeViewRef}
             key={card.id}
             card={card}
             mediaMap={mediaMap}
             revealed={isRevealed}
             onRevealChange={handleRevealChange}
             onQcmSubmit={onQcmSubmit}
+            selectedIds={qcmSelectedIds}
+            onSelectedIdsChange={onQcmSelectedIdsChange}
+            hideSubmitButton={hideSubmitButton}
           />
         )}
         {card.type === 'occlusion' && (
           <OcclusionView
+            ref={activeViewRef}
             key={card.id}
             card={card}
             mediaMap={mediaMap}
@@ -143,6 +191,7 @@ export function CardViewer({
         )}
         {card.type === 'guided' && (
           <GuidedView
+            ref={activeViewRef}
             key={card.id}
             card={card}
             mediaMap={mediaMap}
@@ -164,4 +213,4 @@ export function CardViewer({
       )}
     </article>
   );
-}
+});
