@@ -279,7 +279,14 @@ export function StudySessionPage() {
 
   const contextInfo = useMemo(() => {
     if (!currentCard || !nodeIndex) {
-      return { chapterName: null, contextLabel: null };
+      return {
+        subjectId: config?.subjectId ?? null,
+        chapterId: currentCard?.chapterId ?? null,
+        chapterName: null,
+        subchapterId: currentCard?.subchapterId ?? null,
+        subchapterName: null,
+        contextLabel: null,
+      };
     }
     const chapter = nodeIndex.byId.get(currentCard.chapterId);
     const subchapter = currentCard.subchapterId
@@ -291,10 +298,14 @@ export function StudySessionPage() {
       (part): part is string => Boolean(part),
     );
     return {
+      subjectId: subject?.id ?? config?.subjectId ?? null,
+      chapterId: currentCard.chapterId,
       chapterName: chapter?.name ?? null,
+      subchapterId: currentCard.subchapterId ?? null,
+      subchapterName: subchapter?.name ?? null,
       contextLabel: parts.length > 0 ? parts.join(' › ') : null,
     };
-  }, [currentCard, nodeIndex]);
+  }, [currentCard, nodeIndex, config?.subjectId]);
 
   const logSessionOnce = useCallback(
     async (cardsReviewedOverride?: number): Promise<number | null> => {
@@ -608,6 +619,9 @@ export function StudySessionPage() {
           return;
         }
         if (activePanel !== null) {
+          if (document.querySelectorAll('[role="dialog"]').length > 1) {
+            return;
+          }
           event.preventDefault();
           setActivePanel(null);
           return;
@@ -1068,10 +1082,15 @@ export function StudySessionPage() {
         </div>
       </footer>
 
-      {/* Panneaux latéraux F / Q (Phase 4) */}
+      {/* Panneaux latéraux F / Q */}
       <SessionSidePanels
         activePanel={activePanel}
+        subjectId={contextInfo.subjectId}
+        chapterId={contextInfo.chapterId}
         chapterName={contextInfo.chapterName}
+        subchapterId={contextInfo.subchapterId}
+        subchapterName={contextInfo.subchapterName}
+        cardId={currentCard?.id ?? null}
         contextLabel={contextInfo.contextLabel}
         onClose={() => setActivePanel(null)}
       />

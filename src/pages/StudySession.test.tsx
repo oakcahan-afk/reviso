@@ -5,7 +5,9 @@ import { describe, expect, test, vi } from 'vitest';
 import { createCard, deleteCard } from '../db/cards';
 import { db } from '../db/database';
 import { createNode } from '../db/hierarchy';
+import { createQuestion } from '../db/questions';
 import * as reviewsDb from '../db/reviews';
+import { upsertStudySheet } from '../db/studySheets';
 import { routes } from '../router';
 import type { Card, StudySessionConfig } from '../types';
 
@@ -369,7 +371,7 @@ describe('StudySessionPage (#/session)', () => {
 
     expect(await screen.findByText('Question panneaux')).toBeInTheDocument();
 
-    // Touche 'F' ouvre le panneau Fiche de synthèse (placeholder Phase 4)
+    // Touche 'F' ouvre le panneau Fiche de synthèse du chapitre courant
     await user.keyboard('f');
     const sheetPanel = await screen.findByRole('dialog', {
       name: /fiche de synthèse/i,
@@ -379,7 +381,12 @@ describe('StudySessionPage (#/session)', () => {
         name: /fiche de synthèse — alcènes et alcynes/i,
       }),
     ).toBeInTheDocument();
-    expect(within(sheetPanel).getByText(/phase 4/i)).toBeInTheDocument();
+    expect(
+      within(sheetPanel).getByLabelText(/contenu markdown/i),
+    ).toBeInTheDocument();
+    expect(
+      within(sheetPanel).getByRole('button', { name: 'Enregistrer' }),
+    ).toBeInTheDocument();
 
     // Tant que le panneau F est ouvert, Espace ne révèle PAS la carte
     await user.keyboard(' ');
@@ -393,7 +400,7 @@ describe('StudySessionPage (#/session)', () => {
       ).not.toBeInTheDocument();
     });
 
-    // Touche 'Q' ouvre le panneau Carnet de questions (placeholder Phase 4)
+    // Touche 'Q' ouvre le panneau Carnet de questions
     await user.keyboard('q');
     const questionPanel = await screen.findByRole('dialog', {
       name: /carnet de questions/i,
@@ -404,7 +411,11 @@ describe('StudySessionPage (#/session)', () => {
     expect(
       within(questionPanel).getByText(/Alcènes et alcynes/i),
     ).toBeInTheDocument();
-    expect(within(questionPanel).getByText(/phase 4/i)).toBeInTheDocument();
+    expect(
+      within(questionPanel).getByRole('button', {
+        name: /ajouter au carnet/i,
+      }),
+    ).toBeInTheDocument();
 
     // Échap ferme le panneau Q
     await user.keyboard('{Escape}');
@@ -642,5 +653,321 @@ describe('StudySessionPage (#/session)', () => {
       recordSpy.mockRestore();
       logSpy.mockRestore();
     }
+  });
+
+  test('12. Panneau F : affiche la fiche existante, bascule Chapitre / Sous-chapitre, crée une fiche sans perdre la session et protège Échap sur ConfirmDialog imbriquée', async () => {
+    const user = userEvent.setup();
+    const { subject, chapter } = await seedHierarchy();
+    const subchapter = await createNode(chapter.id, 'Hydrogénation');
+    await upsertStudySheet({
+      chapterId: chapter.id,
+      subchapterId: null,
+      title: 'Synthèse Alcènes',
+      contentMarkdown: 'Rappel général sur les alcènes.',
+      existingMediaIds: [],
+    });
+
+    const subCard = await createCard({
+      chapterId: chapter.id,
+      subchapterId: subchapter.id,
+      type: 'flashcard',
+      tags: [],
+      front: 'Catalyseur de Lindlar ?',
+      back: 'Pd désactivé',
+    });
+
+    renderSession({
+      mode: 'daily',
+      title: 'Session fiche',
+      cardIds: [subCard.id],
+      updateFsrs: true,
+      subjectId: subject.id,
+    });
+
+    expect(
+      await screen.findByText('Catalyseur de Lindlar ?'),
+    ).toBeInTheDocument();
+
+    // Ouvre le panneau F : seule la fiche chapitre existe, donc elle s'affiche par défaut
+    await user.keyboard('f');
+    const sheetPanel = await screen.findByRole('dialog', {
+      name: /fiche de synthèse/i,
+    });
+    expect(
+      await within(sheetPanel).findByText('Rappel général sur les alcènes.'),
+    ).toBeInTheDocument();
+
+    // Sélecteur segmenté Chapitre / Sous-chapitre présent
+    const chapterSwitch = within(sheetPanel).getByRole('button', {
+      name: /chapitre\s*:\s*alcènes et alcynes/i,
+    });
+    const subchapterSwitch = within(sheetPanel).getByRole('button', {
+      name: /sous-chapitre\s*:\s*hydrogénation/i,
+    });
+    expect(chapterSwitch).toHaveAttribute('aria-pressed', 'true');
+    expect(subchapterSwitch).toHaveAttribute('aria-pressed', 'false');
+
+    // Bascule sur le sous-chapitre (aucune fiche encore -> formulaire de création pré-rempli)
+    await user.click(subchapterSwitch);
+    expect(subchapterSwitch).toHaveAttribute('aria-pressed', 'true');
+
+    const titleInput = within(sheetPanel).getByLabelText(/^titre$/i);
+    expect(titleInput).toHaveValue('Hydrogénation');
+    const markdownInput =
+      within(sheetPanel).getByLabelText(/contenu markdown/i);
+    await user.type(markdownInput, 'Alcynes → alcènes cis avec Lindlar.');
+    await user.click(
+      within(sheetPanel).getByRole('button', { name: 'Enregistrer' }),
+    );
+
+    // La fiche sous-chapitre est créée et affichée en lecture dans le panneau
+    expect(
+      await within(sheetPanel).findByText(
+        'Alcynes → alcènes cis avec Lindlar.',
+      ),
+    ).toBeInTheDocument();
+    const savedSheets = await db.studySheets
+      .where('chapterId')
+      .equals(chapter.id)
+      .toArray();
+    expect(savedSheets).toHaveLength(2);
+    expect(
+      savedSheets.find((s) => s.subchapterId === subchapter.id)?.contentMarkdown,
+    ).toBe('Alcynes → alcènes cis avec Lindlar.');
+
+    // Ouvre la ConfirmDialog imbriquée de suppression de fiche
+    await user.click(
+      within(sheetPanel).getByRole('button', { name: /^supprimer$/i }),
+    );
+    const confirmDelete = await screen.findByRole('dialog', {
+      name: /supprimer la fiche de synthèse/i,
+    });
+    expect(confirmDelete).toBeInTheDocument();
+
+    // 1er Échap ferme uniquement la ConfirmDialog imbriquée, pas le tiroir F
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', {
+          name: /supprimer la fiche de synthèse/i,
+        }),
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('dialog', { name: /fiche de synthèse/i }),
+    ).toBeInTheDocument();
+
+    // 2e Échap ferme le tiroir F sans perdre la carte en cours
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: /fiche de synthèse/i }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Catalyseur de Lindlar ?')).toBeInTheDocument();
+    expect(screen.queryByText('Pd désactivé')).not.toBeInTheDocument();
+
+    // Rouvrir F : la fiche sous-chapitre existe désormais, elle est sélectionnée par défaut
+    await user.keyboard('f');
+    const reopenedPanel = await screen.findByRole('dialog', {
+      name: /fiche de synthèse/i,
+    });
+    expect(
+      await within(reopenedPanel).findByText(
+        'Alcynes → alcènes cis avec Lindlar.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(reopenedPanel).getByRole('button', {
+        name: /sous-chapitre\s*:\s*hydrogénation/i,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('13. Panneau Q : ajoute une question pré-liée à (subjectId, chapterId, cardId), l’affiche immédiatement avec badge "Cette carte" et permet de la marquer résolue', async () => {
+    const user = userEvent.setup();
+    const { subject, chapter } = await seedHierarchy();
+    const c1 = await createFlashcard(chapter.id, 'Carte Q1', 'Réponse Q1');
+    const c2 = await createFlashcard(chapter.id, 'Carte Q2', 'Réponse Q2');
+
+    // Question déjà existante sur une autre carte du même chapitre (résolue)
+    const existingOther = await createQuestion({
+      subjectId: subject.id,
+      chapterId: chapter.id,
+      cardId: c2.id,
+      text: 'Question déjà résolue du chapitre',
+    });
+    await db.questions.update(existingOther.id, {
+      resolved: true,
+      resolvedAt: new Date().toISOString(),
+    });
+
+    renderSession({
+      mode: 'daily',
+      title: 'Session carnet',
+      cardIds: [c1.id, c2.id],
+      updateFsrs: true,
+      subjectId: subject.id,
+    });
+
+    expect(await screen.findByText('Carte Q1')).toBeInTheDocument();
+
+    await user.keyboard('q');
+    const questionPanel = await screen.findByRole('dialog', {
+      name: /carnet de questions/i,
+    });
+
+    // La question du chapitre sur c2 apparaît sans badge "Cette carte"
+    expect(
+      await within(questionPanel).findByText('Question déjà résolue du chapitre'),
+    ).toBeInTheDocument();
+    expect(
+      within(questionPanel).queryByText('Cette carte'),
+    ).not.toBeInTheDocument();
+
+    // Ajout d'une nouvelle question pré-liée à c1
+    const input = within(questionPanel).getByLabelText(/nouvelle question/i);
+    await user.type(
+      input,
+      'Pourquoi le carbocation tertiaire est-il plus stable ?',
+    );
+    await user.click(
+      within(questionPanel).getByRole('button', {
+        name: /ajouter au carnet/i,
+      }),
+    );
+
+    // Affichée immédiatement avec le badge "Cette carte"
+    expect(
+      await within(questionPanel).findByText(
+        'Pourquoi le carbocation tertiaire est-il plus stable ?',
+      ),
+    ).toBeInTheDocument();
+    expect(within(questionPanel).getByText('Cette carte')).toBeInTheDocument();
+    expect(input).toHaveValue('');
+
+    // Vérifie l'enregistrement en base
+    const allQuestions = await db.questions.toArray();
+    const created = allQuestions.find(
+      (q) =>
+        q.text === 'Pourquoi le carbocation tertiaire est-il plus stable ?',
+    );
+    expect(created).toBeDefined();
+    expect(created?.subjectId).toBe(subject.id);
+    expect(created?.chapterId).toBe(chapter.id);
+    expect(created?.cardId).toBe(c1.id);
+    expect(created?.resolved).toBe(false);
+
+    // Marquer résolue à la volée
+    await user.click(
+      within(questionPanel).getByRole('button', { name: /marquer résolue/i }),
+    );
+
+    await waitFor(async () => {
+      const updated = await db.questions.get(created!.id);
+      expect(updated?.resolved).toBe(true);
+      expect(updated?.resolvedAt).toBeTruthy();
+    });
+  });
+
+  test('14. Review Focus #4 : saisie dans F/Q ignore 1/3/Espace/h/e/f/q sur la carte, Tab boucle dans le tiroir et Échap restaure le focus', async () => {
+    const user = userEvent.setup();
+    const { subject, chapter } = await seedHierarchy();
+    const c1 = await createFlashcard(
+      chapter.id,
+      'Carte focus isolation',
+      'Réponse focus isolation',
+      'Indice caché',
+    );
+
+    renderSession({
+      mode: 'daily',
+      title: 'Session focus',
+      cardIds: [c1.id],
+      updateFsrs: true,
+      subjectId: subject.id,
+    });
+
+    expect(
+      await screen.findByText('Carte focus isolation'),
+    ).toBeInTheDocument();
+
+    // Ouvre le panneau Questions en focalisant d'abord le bouton déclencheur
+    const openQuestionsBtn = screen.getByRole('button', {
+      name: /ouvrir le carnet de questions/i,
+    });
+    openQuestionsBtn.focus();
+    expect(openQuestionsBtn).toHaveFocus();
+    await user.click(openQuestionsBtn);
+
+    const questionPanel = await screen.findByRole('dialog', {
+      name: /carnet de questions/i,
+    });
+
+    // Le focus initial entre dans le tiroir
+    await waitFor(() => {
+      expect(questionPanel.contains(document.activeElement)).toBe(true);
+    });
+
+    // Tab boucle dans le tiroir sans jamais en sortir
+    for (let i = 0; i < 6; i += 1) {
+      await user.tab();
+      expect(questionPanel.contains(document.activeElement)).toBe(true);
+    }
+    // Shift+Tab boucle aussi à l'intérieur du tiroir
+    for (let i = 0; i < 4; i += 1) {
+      await user.tab({ shift: true });
+      expect(questionPanel.contains(document.activeElement)).toBe(true);
+    }
+
+    // Saisie de '13 hefq ' dans le textarea du panneau Q
+    const qInput = within(questionPanel).getByLabelText(/nouvelle question/i);
+    await user.click(qInput);
+    await user.type(qInput, '13 hefq ');
+    expect(qInput).toHaveValue('13 hefq ');
+
+    // La carte sous-jacente n'est ni révélée, ni notée, ni éditée, ni indice affiché
+    expect(
+      screen.queryByText('Réponse focus isolation'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Indice caché')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/modifier la carte/i),
+    ).not.toBeInTheDocument();
+    expect(await db.cardProgress.count()).toBe(0);
+
+    // Échap ferme le tiroir et restaure le focus sur le bouton déclencheur
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: /carnet de questions/i }),
+      ).not.toBeInTheDocument();
+    });
+    expect(openQuestionsBtn).toHaveFocus();
+
+    // Vérifie également l'isolation clavier dans le panneau F (édition Markdown)
+    const openSheetBtn = screen.getByRole('button', {
+      name: /ouvrir la fiche de synthèse/i,
+    });
+    await user.click(openSheetBtn);
+    const sheetPanel = await screen.findByRole('dialog', {
+      name: /fiche de synthèse/i,
+    });
+    const mdInput = within(sheetPanel).getByLabelText(/contenu markdown/i);
+    await user.click(mdInput);
+    await user.type(mdInput, '13 hefq ');
+    expect(mdInput).toHaveValue('13 hefq ');
+    expect(
+      screen.queryByText('Réponse focus isolation'),
+    ).not.toBeInTheDocument();
+    expect(await db.cardProgress.count()).toBe(0);
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: /fiche de synthèse/i }),
+      ).not.toBeInTheDocument();
+    });
+    expect(openSheetBtn).toHaveFocus();
   });
 });
