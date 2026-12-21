@@ -333,13 +333,16 @@ export function OcclusionEditor({
 
       {!image ? (
         <div
+          tabIndex={0}
+          data-testid="occlusion-dropzone"
+          aria-label="Zone de dépôt et de collage d'image"
           onDragOver={(e) => {
             e.preventDefault();
             setIsDragOver(true);
           }}
           onDragLeave={() => setIsDragOver(false)}
           onDrop={handleDrop}
-          className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
+          className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 text-center transition-colors focus-visible:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
             isDragOver
               ? 'border-sky-500 bg-sky-50 dark:border-sky-400 dark:bg-sky-950/30'
               : 'border-neutral-300 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900/50'

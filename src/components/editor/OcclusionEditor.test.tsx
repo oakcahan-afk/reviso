@@ -201,12 +201,15 @@ describe('OcclusionEditor', () => {
 
   test("supporte le collage d'image via Ctrl/Cmd+V", () => {
     const onImageFile = vi.fn(async () => {});
-    const { container } = render(
-      <Harness initialImage={null} onImageFile={onImageFile} />,
-    );
+    render(<Harness initialImage={null} onImageFile={onImageFile} />);
+
+    const dropzone = screen.getByTestId('occlusion-dropzone');
+    expect(dropzone).toHaveAttribute('tabindex', '0');
+    dropzone.focus();
+    expect(dropzone).toHaveFocus();
 
     const file = new File(['abc'], 'schema.png', { type: 'image/png' });
-    fireEvent.paste(container.firstElementChild as Element, {
+    fireEvent.paste(dropzone, {
       clipboardData: {
         items: [
           {

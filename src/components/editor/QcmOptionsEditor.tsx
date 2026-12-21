@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { MessageSquareText, Plus, Trash2 } from 'lucide-react';
+import { newId } from '../../lib/ids';
 import type { QcmOption } from '../../types';
 
 export type FocusFieldHandler = (
@@ -28,38 +29,74 @@ export function QcmOptionsEditor({
   onFocusField,
 }: QcmOptionsEditorProps) {
   const radioGroupName = useId();
-  const [expandedIndexes, setExpandedIndexes] = useState<Set<number>>(
-    () => new Set(),
+  const [initialState] = useState(() => {
+    const keys = options.map(() => newId());
+    const expanded = new Set<string>();
+    options.forEach((opt, idx) => {
+      if (opt.explanation && opt.explanation.length > 0) {
+        expanded.add(keys[idx]);
+      }
+    });
+    return { keys, expanded };
+  });
+  const [rowKeys, setRowKeys] = useState<string[]>(initialState.keys);
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
+    initialState.expanded,
   );
-  const latestOptionsRef = useRef(options);
-  useEffect(() => {
-    latestOptionsRef.current = options;
-  }, [options]);
 
-  const updateOptionField = (
-    idx: number,
+  // Maintient la parité rowKeys/options si le parent remplace la liste hors add/remove.
+  let syncedKeys = rowKeys;
+  if (options.length !== rowKeys.length) {
+    syncedKeys =
+      options.length < rowKeys.length
+        ? rowKeys.slice(0, options.length)
+        : [
+            ...rowKeys,
+            ...Array.from(
+              { length: options.length - rowKeys.length },
+              () => newId(),
+            ),
+          ];
+    setRowKeys(syncedKeys);
+  }
+
+  const latestRef = useRef({ options, rowKeys: syncedKeys });
+  useEffect(() => {
+    latestRef.current = { options, rowKeys: syncedKeys };
+  }, [options, syncedKeys]);
+
+  const updateOptionFieldByKey = (
+    rowKey: string,
     field: 'text' | 'explanation',
     value: string,
   ) => {
-    const current = latestOptionsRef.current;
-    if (!current[idx]) return;
-    const next = current.map((opt, i) =>
-      i === idx ? { ...opt, [field]: value } : opt,
+    const { options: currentOptions, rowKeys: currentKeys } = latestRef.current;
+    const idx = currentKeys.indexOf(rowKey);
+    if (idx === -1 || !currentOptions[idx]) return;
+    const next = reletterOptions(
+      currentOptions.map((opt, i) =>
+        i === idx ? { ...opt, [field]: value } : opt,
+      ),
     );
-    onChange(reletterOptions(next));
+    latestRef.current = { options: next, rowKeys: currentKeys };
+    onChange(next);
   };
 
   const toggleCorrect = (idx: number) => {
-    const next = options.map((opt, i) => {
-      if (mode === 'qcs') {
-        return { ...opt, isCorrect: i === idx };
-      }
-      return i === idx ? { ...opt, isCorrect: !opt.isCorrect } : opt;
-    });
-    onChange(reletterOptions(next));
+    const next = reletterOptions(
+      options.map((opt, i) => {
+        if (mode === 'qcs') {
+          return { ...opt, isCorrect: i === idx };
+        }
+        return i === idx ? { ...opt, isCorrect: !opt.isCorrect } : opt;
+      }),
+    );
+    latestRef.current = { options: next, rowKeys: syncedKeys };
+    onChange(next);
   };
 
   const addOption = () => {
+    const nextKeys = [...syncedKeys, newId()];
     const next = reletterOptions([
       ...options,
       {
@@ -68,28 +105,32 @@ export function QcmOptionsEditor({
         isCorrect: false,
       },
     ]);
+    latestRef.current = { options: next, rowKeys: nextKeys };
+    setRowKeys(nextKeys);
     onChange(next);
   };
 
   const removeOption = (idx: number) => {
     if (options.length <= 2) return;
+    const removedKey = syncedKeys[idx];
+    const nextKeys = syncedKeys.filter((_, i) => i !== idx);
     const next = reletterOptions(options.filter((_, i) => i !== idx));
-    setExpandedIndexes((prev) => {
-      const shifted = new Set<number>();
-      for (const value of prev) {
-        if (value < idx) shifted.add(value);
-        else if (value > idx) shifted.add(value - 1);
-      }
-      return shifted;
+    latestRef.current = { options: next, rowKeys: nextKeys };
+    setRowKeys(nextKeys);
+    setExpandedKeys((prev) => {
+      if (!prev.has(removedKey)) return prev;
+      const updated = new Set(prev);
+      updated.delete(removedKey);
+      return updated;
     });
     onChange(next);
   };
 
-  const toggleExplanation = (idx: number) => {
-    setExpandedIndexes((prev) => {
+  const toggleExplanation = (rowKey: string) => {
+    setExpandedKeys((prev) => {
       const next = new Set(prev);
-      if (next.has(idx)) next.delete(idx);
-      else next.add(idx);
+      if (next.has(rowKey)) next.delete(rowKey);
+      else next.add(rowKey);
       return next;
     });
   };
@@ -109,13 +150,14 @@ export function QcmOptionsEditor({
 
       <ul className="space-y-2.5">
         {options.map((opt, idx) => {
+          const rowKey = syncedKeys[idx];
           const letter = String.fromCharCode(65 + idx);
-          const showExplanation =
-            expandedIndexes.has(idx) || Boolean(opt.explanation?.length);
+          const hasExplanation = Boolean(opt.explanation?.trim().length);
+          const showExplanation = expandedKeys.has(rowKey);
 
           return (
             <li
-              key={letter}
+              key={rowKey}
               className={`space-y-2 rounded-xl border p-3 transition-colors ${
                 opt.isCorrect
                   ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/25'
@@ -140,11 +182,11 @@ export function QcmOptionsEditor({
                   type="text"
                   value={opt.text}
                   onChange={(e) =>
-                    updateOptionField(idx, 'text', e.target.value)
+                    updateOptionFieldByKey(rowKey, 'text', e.target.value)
                   }
                   onFocus={(e) =>
                     onFocusField(e.currentTarget, (nextValue) =>
-                      updateOptionField(idx, 'text', nextValue),
+                      updateOptionFieldByKey(rowKey, 'text', nextValue),
                     )
                   }
                   aria-label={`Texte de la proposition ${letter}`}
@@ -154,17 +196,30 @@ export function QcmOptionsEditor({
 
                 <button
                   type="button"
-                  onClick={() => toggleExplanation(idx)}
+                  onClick={() => toggleExplanation(rowKey)}
                   aria-label={`Explication de la proposition ${letter}`}
                   aria-expanded={showExplanation}
-                  title="Explication (facultatif)"
-                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
+                  title={
+                    !showExplanation && hasExplanation
+                      ? "Afficher l'explication (renseignée)"
+                      : 'Explication (facultatif)'
+                  }
+                  className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
                     showExplanation
                       ? 'border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
-                      : 'border-neutral-200 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'
+                      : hasExplanation
+                        ? 'border-sky-200 bg-white text-sky-600 hover:bg-sky-50 dark:border-sky-900 dark:bg-neutral-900 dark:text-sky-400 dark:hover:bg-sky-950/40'
+                        : 'border-neutral-200 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'
                   }`}
                 >
                   <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+                  {!showExplanation && hasExplanation && (
+                    <span
+                      data-testid={`explanation-indicator-${letter}`}
+                      aria-hidden="true"
+                      className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-sky-500"
+                    />
+                  )}
                 </button>
 
                 <button
@@ -184,11 +239,19 @@ export function QcmOptionsEditor({
                     rows={2}
                     value={opt.explanation ?? ''}
                     onChange={(e) =>
-                      updateOptionField(idx, 'explanation', e.target.value)
+                      updateOptionFieldByKey(
+                        rowKey,
+                        'explanation',
+                        e.target.value,
+                      )
                     }
                     onFocus={(e) =>
                       onFocusField(e.currentTarget, (nextValue) =>
-                        updateOptionField(idx, 'explanation', nextValue),
+                        updateOptionFieldByKey(
+                          rowKey,
+                          'explanation',
+                          nextValue,
+                        ),
                       )
                     }
                     aria-label={`Justification de la proposition ${letter}`}
