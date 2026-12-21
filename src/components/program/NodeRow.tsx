@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, CSSProperties } from 'react';
-import { Archive, GripVertical } from 'lucide-react';
+import { Archive, GripVertical, Play } from 'lucide-react';
 import type { NodeEffectiveState } from '../../engine/hierarchy';
 import type { HierarchyNode, NodeType } from '../../types';
 import { Switch } from '../common/Switch';
@@ -18,6 +18,10 @@ export interface NodeRowProps {
   onExamDate: (node: HierarchyNode) => void;
   onToggleArchive: (node: HierarchyNode) => void;
   onDelete: (node: HierarchyNode) => void;
+  dueCount?: number;
+  annaleCount?: number;
+  onReview?: (node: HierarchyNode) => void;
+  onGradingScale?: (node: HierarchyNode) => void;
   rowRef?: (element: HTMLElement | null) => void;
   rowStyle?: CSSProperties;
   isDragging?: boolean;
@@ -36,6 +40,10 @@ export function NodeRow({
   onExamDate,
   onToggleArchive,
   onDelete,
+  dueCount,
+  annaleCount = 0,
+  onReview,
+  onGradingScale,
   rowRef,
   rowStyle,
   isDragging = false,
@@ -48,6 +56,14 @@ export function NodeRow({
   const showExamDate =
     (node.type === 'semester' || node.type === 'subject') &&
     Boolean(node.examDate);
+  const isReviewableLevel =
+    node.type === 'subject' ||
+    node.type === 'chapter' ||
+    node.type === 'subchapter';
+  const showAnnaleBadge = isReviewableLevel && annaleCount > 0;
+  const showReviewButton =
+    isReviewableLevel && !isArchived && onReview !== undefined;
+  const reviewCount = dueCount ?? 0;
 
   return (
     <div
@@ -101,7 +117,11 @@ export function NodeRow({
           </button>
         </div>
 
-        {(childCount > 0 || showExamDate || isArchived || isPaused) && (
+        {(childCount > 0 ||
+          showExamDate ||
+          showAnnaleBadge ||
+          isArchived ||
+          isPaused) && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
             {childType !== null && childCount > 0 && (
               <span>{formatChildCount(childType, childCount)}</span>
@@ -112,6 +132,11 @@ export function NodeRow({
                 className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
               >
                 {formatExamDate(node.examDate)}
+              </span>
+            )}
+            {showAnnaleBadge && (
+              <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+                Tombé {annaleCount}×
               </span>
             )}
             {isArchived && (
@@ -130,6 +155,28 @@ export function NodeRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
+        {showReviewButton && (
+          <button
+            type="button"
+            disabled={reviewCount === 0}
+            onClick={(event) => {
+              event.stopPropagation();
+              onReview(node);
+            }}
+            title={
+              reviewCount === 0
+                ? "Aucune carte à réviser aujourd'hui"
+                : `Réviser ${node.name} (${reviewCount})`
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          >
+            <Play className="h-3 w-3" aria-hidden="true" />
+            <span>Réviser</span>{' '}
+            <span className="rounded bg-neutral-100 px-1 py-0.5 text-[11px] tabular-nums text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+              ({reviewCount})
+            </span>
+          </button>
+        )}
         {isPauseable && (
           <Switch
             label="Vu en cours"
@@ -145,6 +192,11 @@ export function NodeRow({
           onExamDate={
             node.type === 'semester' || node.type === 'subject'
               ? () => onExamDate(node)
+              : undefined
+          }
+          onGradingScale={
+            node.type === 'subject' && onGradingScale !== undefined
+              ? () => onGradingScale(node)
               : undefined
           }
           onToggleArchive={() => onToggleArchive(node)}

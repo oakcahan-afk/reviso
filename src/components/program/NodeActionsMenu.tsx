@@ -6,6 +6,7 @@ import {
   MoreHorizontal,
   Palette,
   Pencil,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import type { HierarchyNode } from '../../types';
@@ -15,6 +16,7 @@ export interface NodeActionsMenuProps {
   onRename: () => void;
   onColor?: () => void;
   onExamDate?: () => void;
+  onGradingScale?: () => void;
   onToggleArchive: () => void;
   onDelete: () => void;
 }
@@ -24,6 +26,7 @@ export function NodeActionsMenu({
   onRename,
   onColor,
   onExamDate,
+  onGradingScale,
   onToggleArchive,
   onDelete,
 }: NodeActionsMenuProps) {
@@ -66,6 +69,8 @@ export function NodeActionsMenu({
   const canSetExamDate =
     (node.type === 'semester' || node.type === 'subject') &&
     onExamDate !== undefined;
+  const canSetGradingScale =
+    node.type === 'subject' && onGradingScale !== undefined;
 
   return (
     <div
@@ -123,6 +128,21 @@ export function NodeActionsMenu({
             >
               <Calendar className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
               Date d'examen
+            </button>
+          )}
+
+          {canSetGradingScale && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={runAction(onGradingScale)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-neutral-700 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
+            >
+              <SlidersHorizontal
+                className="h-3.5 w-3.5 text-neutral-400"
+                aria-hidden="true"
+              />
+              Barème QCM
             </button>
           )}
 

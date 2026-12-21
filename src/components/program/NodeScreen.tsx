@@ -1,4 +1,4 @@
-import { useState, type ButtonHTMLAttributes, type CSSProperties } from 'react';
+import { useMemo, useState, type ButtonHTMLAttributes, type CSSProperties } from 'react';
 import {
   DndContext,
   KeyboardSensor,
@@ -16,8 +16,10 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Archive, Plus } from 'lucide-react';
-import { Link } from 'react-router';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Archive, Play, Plus } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { db } from '../../db/database';
 import {
   HierarchyError,
   createNode,
@@ -27,6 +29,8 @@ import {
   setSeenInClass,
   updateNode,
 } from '../../db/hierarchy';
+import { DEFAULT_SETTINGS } from '../../db/settings';
+import { countAnnalesByNode } from '../../engine/annales';
 import {
   CHILD_TYPE,
   getAncestors,
@@ -34,13 +38,22 @@ import {
   getNodeEffectiveState,
   type NodeIndex,
 } from '../../engine/hierarchy';
-import type { HierarchyNode, NodeType } from '../../types';
+import { buildDailyQueue } from '../../engine/sessionQueue';
+import type {
+  Card,
+  CardProgress,
+  HierarchyNode,
+  NodeType,
+  StudySessionConfig,
+} from '../../types';
 import { LoadDemoButton } from '../common/LoadDemoButton';
 import { Switch } from '../common/Switch';
+import { resolveScopeSubjectId } from '../training/scopeHelpers';
 import { CardListSection } from './CardListSection';
 import { ColorDialog } from './ColorDialog';
 import { DeleteNodeDialog } from './DeleteNodeDialog';
 import { ExamDateDialog } from './ExamDateDialog';
+import { GradingScaleDialog } from './GradingScaleDialog';
 import { NameDialog } from './NameDialog';
 import { NodeActionsMenu } from './NodeActionsMenu';
 import { NodeRow, type NodeRowProps } from './NodeRow';
@@ -66,8 +79,15 @@ const CREATE_TITLE: Record<NodeType, string> = {
   subchapter: 'Nouveau sous-chapitre',
 };
 
+const EMPTY_CARDS: Card[] = [];
+const EMPTY_PROGRESS: CardProgress[] = [];
+
 function capitalize(text: string): string {
   return text.length > 0 ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+function isReviewableType(type: NodeType): boolean {
+  return type === 'subject' || type === 'chapter' || type === 'subchapter';
 }
 
 function SortableNodeRow(props: NodeRowProps) {
@@ -111,14 +131,104 @@ export function NodeScreen({
   showArchived,
   onNavigate,
 }: NodeScreenProps) {
+  const navigate = useNavigate();
+  const [now] = useState(() => new Date());
   const [createOpen, setCreateOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<HierarchyNode | null>(null);
   const [colorTarget, setColorTarget] = useState<HierarchyNode | null>(null);
   const [examDateTarget, setExamDateTarget] = useState<HierarchyNode | null>(
     null,
   );
+  const [gradingScaleTarget, setGradingScaleTarget] =
+    useState<HierarchyNode | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<HierarchyNode | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const cards = useLiveQuery(() => db.cards.toArray());
+  const progressList = useLiveQuery(() => db.cardProgress.toArray());
+  const settings = useLiveQuery(
+    async () => (await db.appSettings.get('settings')) ?? DEFAULT_SETTINGS,
+  );
+
+  const allCards = cards ?? EMPTY_CARDS;
+  const activeSettings = settings ?? DEFAULT_SETTINGS;
+
+  const progressMap = useMemo(() => {
+    const map = new Map<string, CardProgress>();
+    for (const item of progressList ?? EMPTY_PROGRESS) {
+      map.set(item.cardId, item);
+    }
+    return map;
+  }, [progressList]);
+
+  const annaleCounts = useMemo(
+    () => countAnnalesByNode(allCards, index),
+    [allCards, index],
+  );
+
+  const currentNode = nodeId !== null ? index.byId.get(nodeId) : undefined;
+  const currentState = currentNode
+    ? getNodeEffectiveState(index, currentNode.id)
+    : null;
+  const isHeaderArchived =
+    currentState !== null &&
+    (currentState.archived || currentState.archivedInherited);
+
+  const allChildren = useMemo(
+    () => getChildren(index, nodeId),
+    [index, nodeId],
+  );
+  const visibleChildren = useMemo(
+    () =>
+      showArchived
+        ? allChildren
+        : allChildren.filter((child) => {
+            const state = getNodeEffectiveState(index, child.id);
+            return !state.archived && !state.archivedInherited;
+          }),
+    [allChildren, index, showArchived],
+  );
+
+  const currentDailyQueue = useMemo(() => {
+    if (!currentNode || !isReviewableType(currentNode.type) || isHeaderArchived) {
+      return EMPTY_CARDS;
+    }
+    return buildDailyQueue({
+      cards: allCards,
+      progressMap,
+      index,
+      settings: activeSettings,
+      scopeNodeId: currentNode.id,
+      now,
+    }).queue;
+  }, [
+    currentNode,
+    isHeaderArchived,
+    allCards,
+    progressMap,
+    index,
+    activeSettings,
+    now,
+  ]);
+
+  const childDailyQueues = useMemo(() => {
+    const map = new Map<string, Card[]>();
+    for (const child of visibleChildren) {
+      if (!isReviewableType(child.type)) continue;
+      const childState = getNodeEffectiveState(index, child.id);
+      if (childState.archived || childState.archivedInherited) continue;
+      const result = buildDailyQueue({
+        cards: allCards,
+        progressMap,
+        index,
+        settings: activeSettings,
+        scopeNodeId: child.id,
+        now,
+      });
+      map.set(child.id, result.queue);
+    }
+    return map;
+  }, [visibleChildren, index, allCards, progressMap, activeSettings, now]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -131,8 +241,6 @@ export function NodeScreen({
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
-
-  const currentNode = nodeId !== null ? index.byId.get(nodeId) : undefined;
 
   if (nodeId !== null && !currentNode) {
     return (
@@ -156,18 +264,22 @@ export function NodeScreen({
   const childType: NodeType | null = currentNode
     ? CHILD_TYPE[currentNode.type]
     : 'year';
-  const currentState = currentNode
-    ? getNodeEffectiveState(index, currentNode.id)
-    : null;
-  const allChildren = getChildren(index, nodeId);
-  const visibleChildren = showArchived
-    ? allChildren
-    : allChildren.filter((child) => {
-        const state = getNodeEffectiveState(index, child.id);
-        return !state.archived && !state.archivedInherited;
-      });
   const hasHiddenArchived = !showArchived && allChildren.length > visibleChildren.length;
   const isProgramEmpty = nodeId === null && index.byId.size === 0;
+
+  const launchNodeReview = (targetNode: HierarchyNode, queueCards: Card[]) => {
+    if (queueCards.length === 0) return;
+    const subjectId = resolveScopeSubjectId(targetNode.id, index);
+    const sessionConfig: StudySessionConfig = {
+      mode: 'daily',
+      title: `Révision — ${targetNode.name}`,
+      cardIds: queueCards.map((card) => card.id),
+      updateFsrs: true,
+      ...(subjectId !== undefined ? { subjectId } : {}),
+      returnTo: nodeId ? `/programme/${nodeId}` : '/programme',
+    };
+    void navigate('/session', { state: sessionConfig });
+  };
 
   const handleCreate = async (name: string) => {
     setActionError(null);
@@ -253,9 +365,6 @@ export function NodeScreen({
     });
   };
 
-  const isHeaderArchived =
-    currentState !== null &&
-    (currentState.archived || currentState.archivedInherited);
   const isHeaderPaused =
     currentState !== null &&
     (currentState.paused || currentState.pausedInherited);
@@ -265,6 +374,17 @@ export function NodeScreen({
     currentNode !== undefined &&
     (currentNode.type === 'semester' || currentNode.type === 'subject') &&
     Boolean(currentNode.examDate);
+  const currentAnnaleCount = currentNode
+    ? (annaleCounts.get(currentNode.id) ?? 0)
+    : 0;
+  const showHeaderAnnaleBadge =
+    currentNode !== undefined &&
+    isReviewableType(currentNode.type) &&
+    currentAnnaleCount > 0;
+  const showHeaderReviewButton =
+    currentNode !== undefined &&
+    isReviewableType(currentNode.type) &&
+    !isHeaderArchived;
 
   return (
     <div className="space-y-6">
@@ -289,7 +409,10 @@ export function NodeScreen({
                 {currentNode.name}
               </h1>
             </div>
-            {(showHeaderExamDate || isHeaderArchived || isHeaderPaused) && (
+            {(showHeaderExamDate ||
+              showHeaderAnnaleBadge ||
+              isHeaderArchived ||
+              isHeaderPaused) && (
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 {showHeaderExamDate && currentNode.examDate && (
                   <span
@@ -297,6 +420,11 @@ export function NodeScreen({
                     className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
                   >
                     {formatExamDate(currentNode.examDate)}
+                  </span>
+                )}
+                {showHeaderAnnaleBadge && (
+                  <span className="inline-flex items-center rounded-md bg-neutral-100 px-2 py-0.5 font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+                    Tombé {currentAnnaleCount}×
                   </span>
                 )}
                 {isHeaderArchived && (
@@ -315,6 +443,25 @@ export function NodeScreen({
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
+            {showHeaderReviewButton && (
+              <button
+                type="button"
+                disabled={currentDailyQueue.length === 0}
+                onClick={() => launchNodeReview(currentNode, currentDailyQueue)}
+                title={
+                  currentDailyQueue.length === 0
+                    ? "Aucune carte à réviser aujourd'hui"
+                    : `Réviser ${currentNode.name} (${currentDailyQueue.length})`
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+              >
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Réviser</span>{' '}
+                <span className="rounded bg-white/15 px-1.5 py-0.5 text-xs tabular-nums dark:bg-neutral-900/15">
+                  ({currentDailyQueue.length})
+                </span>
+              </button>
+            )}
             {isHeaderPauseable && (
               <Switch
                 label="Vu en cours"
@@ -334,6 +481,11 @@ export function NodeScreen({
               onExamDate={
                 currentNode.type === 'semester' || currentNode.type === 'subject'
                   ? () => setExamDateTarget(currentNode)
+                  : undefined
+              }
+              onGradingScale={
+                currentNode.type === 'subject'
+                  ? () => setGradingScaleTarget(currentNode)
                   : undefined
               }
               onToggleArchive={() => void handleToggleArchive(currentNode)}
@@ -419,24 +571,41 @@ export function NodeScreen({
                 strategy={verticalListSortingStrategy}
               >
                 <div className="space-y-2">
-                  {visibleChildren.map((child) => (
-                    <SortableNodeRow
-                      key={child.id}
-                      node={child}
-                      childCount={getChildren(index, child.id).length}
-                      childType={CHILD_TYPE[child.type]}
-                      state={getNodeEffectiveState(index, child.id)}
-                      onNavigate={(id) => onNavigate(id)}
-                      onToggleSeenInClass={(target, next) =>
-                        void handleToggleSeenInClass(target, next)
-                      }
-                      onRename={setRenameTarget}
-                      onColor={setColorTarget}
-                      onExamDate={setExamDateTarget}
-                      onToggleArchive={(target) => void handleToggleArchive(target)}
-                      onDelete={setDeleteTarget}
-                    />
-                  ))}
+                  {visibleChildren.map((child) => {
+                    const childQueue = childDailyQueues.get(child.id);
+                    return (
+                      <SortableNodeRow
+                        key={child.id}
+                        node={child}
+                        childCount={getChildren(index, child.id).length}
+                        childType={CHILD_TYPE[child.type]}
+                        state={getNodeEffectiveState(index, child.id)}
+                        dueCount={childQueue?.length}
+                        annaleCount={annaleCounts.get(child.id) ?? 0}
+                        onReview={
+                          childQueue !== undefined
+                            ? (target) => launchNodeReview(target, childQueue)
+                            : undefined
+                        }
+                        onGradingScale={
+                          child.type === 'subject'
+                            ? setGradingScaleTarget
+                            : undefined
+                        }
+                        onNavigate={(id) => onNavigate(id)}
+                        onToggleSeenInClass={(target, next) =>
+                          void handleToggleSeenInClass(target, next)
+                        }
+                        onRename={setRenameTarget}
+                        onColor={setColorTarget}
+                        onExamDate={setExamDateTarget}
+                        onToggleArchive={(target) =>
+                          void handleToggleArchive(target)
+                        }
+                        onDelete={setDeleteTarget}
+                      />
+                    );
+                  })}
                 </div>
               </SortableContext>
             </DndContext>
@@ -481,6 +650,12 @@ export function NodeScreen({
         node={examDateTarget}
         onSubmit={handleExamDate}
         onClose={() => setExamDateTarget(null)}
+      />
+
+      <GradingScaleDialog
+        node={gradingScaleTarget}
+        defaultScale={activeSettings.defaultQcmGradingScale}
+        onClose={() => setGradingScaleTarget(null)}
       />
 
       <DeleteNodeDialog

@@ -1,11 +1,27 @@
-import { useState } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { setThemePreference } from '../components/layout/theme';
 import { db } from '../db/database';
 import { removeDemoData } from '../db/demo';
-import { DEFAULT_SETTINGS } from '../db/settings';
-import type { ThemePreference } from '../types';
+import { DEFAULT_SETTINGS, updateSettings } from '../db/settings';
+import { clampRetention, DEFAULT_OVERDUE_THRESHOLD } from '../engine/fsrs';
+import {
+  DEFAULT_QCM_GRADING_SCALE,
+  validateGradingScale,
+} from '../engine/grading';
+import {
+  getChildren,
+  getNodeEffectiveState,
+  type NodeIndex,
+} from '../engine/hierarchy';
+import { useNodeIndex } from '../hooks/useNodeIndex';
+import type {
+  AppSettings,
+  HierarchyNode,
+  QcmGradingScale,
+  ThemePreference,
+} from '../types';
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'light', label: 'Clair' },
@@ -13,16 +29,552 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'Système' },
 ];
 
+function parseNumericInput(raw: string): number {
+  const trimmed = raw.trim().replace(',', '.');
+  if (trimmed.length === 0) return Number.NaN;
+  return Number(trimmed);
+}
+
+function collectActiveSubjects(index: NodeIndex): HierarchyNode[] {
+  const subjects: HierarchyNode[] = [];
+
+  const visit = (parentId: string | null) => {
+    for (const node of getChildren(index, parentId)) {
+      const state = getNodeEffectiveState(index, node.id);
+      if (state.archived || state.archivedInherited) continue;
+      if (node.type === 'subject') {
+        subjects.push(node);
+      } else {
+        visit(node.id);
+      }
+    }
+  };
+
+  visit(null);
+  return subjects;
+}
+
+function FsrsSettingsCard({
+  initialSettings,
+  index,
+}: {
+  initialSettings: AppSettings;
+  index: NodeIndex | undefined;
+}) {
+  const headingId = useId();
+  const retentionId = useId();
+  const globalLimitId = useId();
+  const thresholdId = useId();
+
+  const [retention, setRetention] = useState(() =>
+    String(initialSettings.fsrsRetention),
+  );
+  const [dailyLimit, setDailyLimit] = useState(() =>
+    String(initialSettings.dailyNewCardLimit),
+  );
+  const [threshold, setThreshold] = useState(() =>
+    String(
+      initialSettings.overdueSmoothingThreshold ?? DEFAULT_OVERDUE_THRESHOLD,
+    ),
+  );
+  const [subjectLimits, setSubjectLimits] = useState<Record<string, string>>(
+    () => {
+      const drafts: Record<string, string> = {};
+      for (const [subjectId, limit] of Object.entries(
+        initialSettings.subjectNewCardLimits,
+      )) {
+        drafts[subjectId] = String(limit);
+      }
+      return drafts;
+    },
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+
+  const activeSubjects = useMemo(
+    () => (index ? collectActiveSubjects(index) : []),
+    [index],
+  );
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+
+    const rawRetention = parseNumericInput(retention);
+    if (!Number.isFinite(rawRetention)) {
+      setError('La rétention cible doit être un nombre entre 0,70 et 0,97.');
+      setSavedMessage(null);
+      return;
+    }
+    const nextRetention = clampRetention(rawRetention);
+
+    const parsedDailyLimit = parseNumericInput(dailyLimit);
+    if (
+      !Number.isInteger(parsedDailyLimit) ||
+      parsedDailyLimit < 0 ||
+      parsedDailyLimit > 500
+    ) {
+      setError(
+        'Le plafond quotidien global doit être un entier entre 0 et 500.',
+      );
+      setSavedMessage(null);
+      return;
+    }
+
+    const parsedThreshold = parseNumericInput(threshold);
+    if (
+      !Number.isInteger(parsedThreshold) ||
+      parsedThreshold < 5 ||
+      parsedThreshold > 200
+    ) {
+      setError(
+        'Le seuil d’affichage « Lisser mon retard » doit être un entier entre 5 et 200.',
+      );
+      setSavedMessage(null);
+      return;
+    }
+
+    const nextSubjectLimits: Record<string, number> = {};
+    for (const subject of activeSubjects) {
+      const raw = subjectLimits[subject.id] ?? '';
+      const trimmed = raw.trim();
+      if (trimmed.length === 0) continue;
+      const parsed = parseNumericInput(trimmed);
+      if (!Number.isInteger(parsed) || parsed < 0 || parsed > 500) {
+        setError(
+          `Le plafond pour « ${subject.name} » doit être un entier entre 0 et 500.`,
+        );
+        setSavedMessage(null);
+        return;
+      }
+      nextSubjectLimits[subject.id] = parsed;
+    }
+
+    // Conserve aussi les éventuels plafonds d'autres matières non présentes dans l'index courant s'il n'est pas encore chargé
+    if (!index) {
+      Object.assign(nextSubjectLimits, initialSettings.subjectNewCardLimits);
+    }
+
+    setSaving(true);
+    setError(null);
+    setSavedMessage(null);
+    try {
+      await updateSettings({
+        fsrsRetention: nextRetention,
+        dailyNewCardLimit: parsedDailyLimit,
+        overdueSmoothingThreshold: parsedThreshold,
+        subjectNewCardLimits: nextSubjectLimits,
+      });
+      setRetention(String(nextRetention));
+      setSavedMessage('Réglages FSRS enregistrés.');
+    } catch {
+      setError("Impossible d'enregistrer les réglages FSRS.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="space-y-4 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40"
+    >
+      <div className="space-y-0.5">
+        <h2
+          id={headingId}
+          className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100"
+        >
+          Répétition espacée (FSRS)
+        </h2>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          Paramétrez votre charge quotidienne de nouvelles cartes et votre taux
+          de rétention cible.
+        </p>
+      </div>
+
+      <form
+        onSubmit={(event) => void handleSubmit(event)}
+        className="space-y-4"
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="space-y-1">
+            <label
+              htmlFor={retentionId}
+              className="block text-xs font-medium text-neutral-700 dark:text-neutral-300"
+            >
+              Rétention cible (0,70 – 0,97)
+            </label>
+            <input
+              id={retentionId}
+              type="number"
+              step="0.01"
+              min="0.70"
+              max="0.97"
+              value={retention}
+              onChange={(event) => {
+                setRetention(event.target.value);
+                if (error) setError(null);
+                if (savedMessage) setSavedMessage(null);
+              }}
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm tabular-nums text-neutral-900 focus:border-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-400/40 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor={globalLimitId}
+              className="block text-xs font-medium text-neutral-700 dark:text-neutral-300"
+            >
+              Plafond quotidien global (nouvelles cartes)
+            </label>
+            <input
+              id={globalLimitId}
+              type="number"
+              step="1"
+              min="0"
+              max="500"
+              value={dailyLimit}
+              onChange={(event) => {
+                setDailyLimit(event.target.value);
+                if (error) setError(null);
+                if (savedMessage) setSavedMessage(null);
+              }}
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm tabular-nums text-neutral-900 focus:border-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-400/40 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor={thresholdId}
+              className="block text-xs font-medium text-neutral-700 dark:text-neutral-300"
+            >
+              Seuil « Lisser mon retard »
+            </label>
+            <input
+              id={thresholdId}
+              type="number"
+              step="1"
+              min="5"
+              max="200"
+              value={threshold}
+              onChange={(event) => {
+                setThreshold(event.target.value);
+                if (error) setError(null);
+                if (savedMessage) setSavedMessage(null);
+              }}
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm tabular-nums text-neutral-900 focus:border-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-400/40 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+            />
+          </div>
+        </div>
+
+        {activeSubjects.length > 0 && (
+          <div className="space-y-2 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+            <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+              Plafonds personnalisés par matière (optionnel)
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {activeSubjects.map((subject) => {
+                const inputValue = subjectLimits[subject.id] ?? '';
+                return (
+                  <div
+                    key={subject.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-neutral-200/80 bg-neutral-50/60 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-950/40"
+                  >
+                    <label
+                      htmlFor={`subject-limit-${subject.id}`}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-neutral-800 dark:text-neutral-200"
+                    >
+                      {subject.color && (
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: subject.color }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="truncate">{subject.name}</span>
+                    </label>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <input
+                        id={`subject-limit-${subject.id}`}
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="500"
+                        placeholder={dailyLimit || '20'}
+                        aria-label={`Plafond nouvelles cartes — ${subject.name}`}
+                        value={inputValue}
+                        onChange={(event) => {
+                          const nextVal = event.target.value;
+                          setSubjectLimits((prev) => ({
+                            ...prev,
+                            [subject.id]: nextVal,
+                          }));
+                          if (error) setError(null);
+                          if (savedMessage) setSavedMessage(null);
+                        }}
+                        className="w-20 rounded-lg border border-neutral-300 bg-white px-2 py-1 text-right text-xs tabular-nums text-neutral-900 focus:border-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-400/40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+                      />
+                      {inputValue.trim().length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSubjectLimits((prev) => ({
+                              ...prev,
+                              [subject.id]: '',
+                            }));
+                            if (savedMessage) setSavedMessage(null);
+                          }}
+                          className="rounded px-1.5 py-1 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                        >
+                          Défaut
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <p
+            role="alert"
+            className="text-xs font-medium text-red-600 dark:text-red-400"
+          >
+            {error}
+          </p>
+        )}
+
+        {savedMessage && (
+          <p
+            role="status"
+            className="text-xs font-medium text-emerald-700 dark:text-emerald-300"
+          >
+            {savedMessage}
+          </p>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-lg bg-neutral-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+          >
+            {saving ? 'En cours…' : 'Enregistrer'}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function DefaultGradingScaleCard({
+  initialScale,
+}: {
+  initialScale: QcmGradingScale;
+}) {
+  const headingId = useId();
+  const zeroId = useId();
+  const oneId = useId();
+  const twoId = useId();
+  const threeId = useId();
+
+  const [zeroErrors, setZeroErrors] = useState(() =>
+    String(initialScale.zeroErrors),
+  );
+  const [oneError, setOneError] = useState(() => String(initialScale.oneError));
+  const [twoErrors, setTwoErrors] = useState(() =>
+    String(initialScale.twoErrors),
+  );
+  const [threeOrMore, setThreeOrMore] = useState(() =>
+    String(initialScale.threeOrMore),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+
+    const scale: QcmGradingScale = {
+      zeroErrors: parseNumericInput(zeroErrors),
+      oneError: parseNumericInput(oneError),
+      twoErrors: parseNumericInput(twoErrors),
+      threeOrMore: parseNumericInput(threeOrMore),
+    };
+
+    const validationError = validateGradingScale(scale);
+    if (validationError !== null) {
+      setError(validationError);
+      setSavedMessage(null);
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    setSavedMessage(null);
+    try {
+      await updateSettings({ defaultQcmGradingScale: scale });
+      setSavedMessage('Barème QCM par défaut enregistré.');
+    } catch {
+      setError("Impossible d'enregistrer le barème QCM par défaut.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    setSavedMessage(null);
+    try {
+      await updateSettings({
+        defaultQcmGradingScale: DEFAULT_QCM_GRADING_SCALE,
+      });
+      setZeroErrors(String(DEFAULT_QCM_GRADING_SCALE.zeroErrors));
+      setOneError(String(DEFAULT_QCM_GRADING_SCALE.oneError));
+      setTwoErrors(String(DEFAULT_QCM_GRADING_SCALE.twoErrors));
+      setThreeOrMore(String(DEFAULT_QCM_GRADING_SCALE.threeOrMore));
+      setSavedMessage('Valeurs par défaut rétablies.');
+    } catch {
+      setError('Impossible de rétablir le barème par défaut.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const fields = [
+    {
+      id: zeroId,
+      label: '0 faute',
+      value: zeroErrors,
+      onChange: setZeroErrors,
+    },
+    { id: oneId, label: '1 faute', value: oneError, onChange: setOneError },
+    { id: twoId, label: '2 fautes', value: twoErrors, onChange: setTwoErrors },
+    {
+      id: threeId,
+      label: '3+ fautes',
+      value: threeOrMore,
+      onChange: setThreeOrMore,
+    },
+  ];
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="space-y-4 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40"
+    >
+      <div className="space-y-0.5">
+        <h2
+          id={headingId}
+          className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100"
+        >
+          Barème QCM par défaut
+        </h2>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          Notation sur 1 point appliquée aux matières sans barème personnalisé
+          (une copie blanche vaut toujours 0).
+        </p>
+      </div>
+
+      <form
+        onSubmit={(event) => void handleSubmit(event)}
+        className="space-y-4"
+      >
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {fields.map((field) => (
+            <div key={field.id} className="space-y-1">
+              <label
+                htmlFor={field.id}
+                className="block text-xs font-medium text-neutral-700 dark:text-neutral-300"
+              >
+                {field.label}
+              </label>
+              <input
+                id={field.id}
+                type="number"
+                step="any"
+                min="0"
+                max="1"
+                value={field.value}
+                onChange={(event) => {
+                  field.onChange(event.target.value);
+                  if (error) setError(null);
+                  if (savedMessage) setSavedMessage(null);
+                }}
+                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm tabular-nums text-neutral-900 focus:border-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-400/40 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+              />
+            </div>
+          ))}
+        </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="text-xs font-medium text-red-600 dark:text-red-400"
+          >
+            {error}
+          </p>
+        )}
+
+        {savedMessage && (
+          <p
+            role="status"
+            className="text-xs font-medium text-emerald-700 dark:text-emerald-300"
+          >
+            {savedMessage}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleReset()}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          >
+            Rétablir les valeurs par défaut
+          </button>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-lg bg-neutral-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+          >
+            {saving ? 'En cours…' : 'Enregistrer'}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 export function ToolsPage() {
-  const settings = useLiveQuery(() => db.appSettings.get('settings'));
-  const currentTheme: ThemePreference =
-    settings?.theme ?? DEFAULT_SETTINGS.theme;
-  const hasDemoData = (settings?.demoRootIds.length ?? 0) > 0;
+  const settings = useLiveQuery(
+    async () => (await db.appSettings.get('settings')) ?? DEFAULT_SETTINGS,
+  );
+  const index = useNodeIndex();
 
   const [themeError, setThemeError] = useState<string | null>(null);
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [removingDemo, setRemovingDemo] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+
+  if (settings === undefined || index === undefined) {
+    return (
+      <section className="py-8 text-sm text-neutral-500 dark:text-neutral-400">
+        Chargement…
+      </section>
+    );
+  }
+
+  const currentTheme: ThemePreference = settings.theme;
+  const hasDemoData = settings.demoRootIds.length > 0;
 
   const handleSelectTheme = async (pref: ThemePreference) => {
     setThemeError(null);
@@ -103,6 +655,17 @@ export function ToolsPage() {
             </p>
           )}
         </section>
+
+        <FsrsSettingsCard
+          initialSettings={settings}
+          index={index}
+        />
+
+        <DefaultGradingScaleCard
+          initialScale={
+            settings.defaultQcmGradingScale ?? DEFAULT_QCM_GRADING_SCALE
+          }
+        />
 
         {hasDemoData && (
           <section className="space-y-3 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40">
