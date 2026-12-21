@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fsrsRetention: 0.9,
   dailyNewCardLimit: 20,
   subjectNewCardLimits: {},
+  overdueSmoothingThreshold: 20,
   defaultQcmGradingScale: {
     zeroErrors: 1,
     oneError: 0.5,
@@ -31,6 +32,9 @@ export async function getSettings(): Promise<AppSettings> {
 export async function updateSettings(
   patch: Partial<Omit<AppSettings, 'id'>>,
 ): Promise<void> {
-  const current = await getSettings();
-  await db.appSettings.put({ ...current, ...patch, id: 'settings' });
+  await db.transaction('rw', db.appSettings, async () => {
+    const existing = await db.appSettings.get('settings');
+    const current = existing ?? structuredClone(DEFAULT_SETTINGS);
+    await db.appSettings.put({ ...current, ...patch, id: 'settings' });
+  });
 }

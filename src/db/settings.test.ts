@@ -13,14 +13,20 @@ test('getSettings crée et renvoie les défauts SPEC', async () => {
   expect(s.theme).toBe('system');
   expect(s.dailyNewCardLimit).toBe(20);
   expect(s.subjectNewCardLimits).toEqual({});
+  expect(s.overdueSmoothingThreshold).toBe(20);
   expect(s.lastBackupDate).toBeNull();
   expect(s.cardsCreatedSinceBackup).toBe(0);
   expect(s.demoRootIds).toEqual([]);
   expect(await db.appSettings.count()).toBe(1);
 });
 
-test('updateSettings fusionne le patch', async () => {
-  await updateSettings({ theme: 'dark' });
-  expect((await getSettings()).theme).toBe('dark');
-  expect((await getSettings()).fsrsRetention).toBe(0.9);
+test('updateSettings fusionne le patch dans une transaction', async () => {
+  await Promise.all([
+    updateSettings({ theme: 'dark' }),
+    updateSettings({ overdueSmoothingThreshold: 35 }),
+  ]);
+  const updated = await getSettings();
+  expect(updated.theme).toBe('dark');
+  expect(updated.overdueSmoothingThreshold).toBe(35);
+  expect(updated.fsrsRetention).toBe(0.9);
 });

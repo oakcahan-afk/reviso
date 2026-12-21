@@ -11,6 +11,7 @@ export interface CardProgress {
   lapses: number;             // Nombre d'échecs
   state: number;              // New, Learning, Review, Relearning
   last_review?: string;
+  firstReviewedAt?: string;   // Horodatage ISO de la toute première révision
 
   // Suivi Points faibles & stats
   isWeakPoint: boolean;       // Passe à true automatiquement dès 3 échecs (tag "Points faibles")

@@ -8,6 +8,7 @@ export interface AppSettings {
   fsrsRetention: number;
   dailyNewCardLimit: number;
   subjectNewCardLimits: Record<string, number>;
+  overdueSmoothingThreshold?: number;
   defaultQcmGradingScale: QcmGradingScale;
   lastBackupDate: string | null;
   cardsCreatedSinceBackup: number;
