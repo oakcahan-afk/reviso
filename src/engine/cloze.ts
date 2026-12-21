@@ -98,21 +98,22 @@ function parseMathClozeParts(
  * Les blocs `$...$` / `$$...$$` contenant au moins un trou non vide produisent `math-with-cloze`.
  */
 export function parseClozeSegments(input: string): ClozeUnit[] {
+  const src = input.replace(/\r\n?/g, '\n');
   const units: ClozeUnit[] = [];
   let nextIndex = 0;
   let i = 0;
 
-  while (i < input.length) {
-    if (input[i] === '\\' && input[i + 1] === '$') {
+  while (i < src.length) {
+    if (src[i] === '\\' && src[i + 1] === '$') {
       pushText(units, '\\$');
       i += 2;
       continue;
     }
 
-    if (input[i] === '$' && input[i + 1] === '$') {
-      const close = findClosingMathDelimiter(input, i + 2, true);
+    if (src[i] === '$' && src[i + 1] === '$') {
+      const close = findClosingMathDelimiter(src, i + 2, true);
       if (close > i + 2) {
-        const expr = input.slice(i + 2, close);
+        const expr = src.slice(i + 2, close);
         const parsed = parseMathClozeParts(expr, nextIndex);
         if (parsed.foundCount > 0) {
           units.push({
@@ -122,7 +123,7 @@ export function parseClozeSegments(input: string): ClozeUnit[] {
           });
           nextIndex = parsed.nextIndex;
         } else {
-          pushText(units, input.slice(i, close + 2));
+          pushText(units, src.slice(i, close + 2));
         }
         i = close + 2;
         continue;
@@ -132,10 +133,10 @@ export function parseClozeSegments(input: string): ClozeUnit[] {
       continue;
     }
 
-    if (input[i] === '$') {
-      const close = findClosingMathDelimiter(input, i + 1, false);
+    if (src[i] === '$') {
+      const close = findClosingMathDelimiter(src, i + 1, false);
       if (close > i + 1) {
-        const expr = input.slice(i + 1, close);
+        const expr = src.slice(i + 1, close);
         const parsed = parseMathClozeParts(expr, nextIndex);
         if (parsed.foundCount > 0) {
           units.push({
@@ -145,7 +146,7 @@ export function parseClozeSegments(input: string): ClozeUnit[] {
           });
           nextIndex = parsed.nextIndex;
         } else {
-          pushText(units, input.slice(i, close + 1));
+          pushText(units, src.slice(i, close + 1));
         }
         i = close + 1;
         continue;
@@ -155,15 +156,15 @@ export function parseClozeSegments(input: string): ClozeUnit[] {
       continue;
     }
 
-    if (input[i] === '{' && input[i + 1] === '{') {
-      const close = findClozeClose(input, i);
+    if (src[i] === '{' && src[i + 1] === '{') {
+      const close = findClozeClose(src, i);
       if (close !== -1) {
-        const answer = input.slice(i + 2, close).trim();
+        const answer = src.slice(i + 2, close).trim();
         if (answer.length > 0) {
           units.push({ type: 'cloze', index: nextIndex, answer });
           nextIndex += 1;
         } else {
-          pushText(units, input.slice(i, close + 2));
+          pushText(units, src.slice(i, close + 2));
         }
         i = close + 2;
         continue;
@@ -173,7 +174,7 @@ export function parseClozeSegments(input: string): ClozeUnit[] {
       continue;
     }
 
-    pushText(units, input[i]);
+    pushText(units, src[i]);
     i += 1;
   }
 

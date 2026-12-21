@@ -74,4 +74,28 @@ describe('cloze', () => {
     const c14 = dataset.cards[13];
     expect(countClozeBlanks(c14.clozeText ?? '')).toBe(3);
   });
+
+  it('normalise CRLF pour empêcher $...$ de traverser \\r\\n\\r\\n', () => {
+    expect(parseClozeSegments('Prix $5\r\n\r\n{{a}}$')).toEqual([
+      { type: 'text', value: 'Prix $5\n\n' },
+      { type: 'cloze', index: 0, answer: 'a' },
+      { type: 'text', value: '$' },
+    ]);
+    expect(parseClozeSegments('Prix $a\r\n\r\n{{b}}$')).toEqual([
+      { type: 'text', value: 'Prix $a\n\n' },
+      { type: 'cloze', index: 0, answer: 'b' },
+      { type: 'text', value: '$' },
+    ]);
+    expect(parseClozeSegments('Un $a\r\n\r\n$x = {{b}}$')).toEqual([
+      { type: 'text', value: 'Un $a\n\n' },
+      {
+        type: 'math-with-cloze',
+        display: false,
+        parts: [
+          { type: 'raw', value: 'x = ' },
+          { type: 'cloze', index: 0, answer: 'b' },
+        ],
+      },
+    ]);
+  });
 });
