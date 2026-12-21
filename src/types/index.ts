@@ -16,3 +16,4 @@ export type {
   InstalledDeck,
 } from './modules';
 export type { ThemePreference, AppSettings } from './settings';
+export type { StudySessionConfig, ExamSessionConfig } from './session';
