@@ -15,7 +15,7 @@ beforeEach(() => {
 describe('ToolsPage', () => {
   test('sélecteur de thème Clair / Sombre / Système', async () => {
     const user = userEvent.setup();
-    renderApp('/outils');
+    renderApp('/outils?tab=settings');
 
     await screen.findByRole('heading', { name: 'Outils' });
     const darkBtn = screen.getByRole('button', { name: 'Sombre' });
@@ -45,7 +45,7 @@ describe('ToolsPage', () => {
 
   test("« Retirer l'exemple » visible seulement si l'exemple est chargé, et le retire après confirmation", async () => {
     const user = userEvent.setup();
-    const { unmount } = renderApp('/outils');
+    const { unmount } = renderApp('/outils?tab=settings');
 
     await screen.findByRole('heading', { name: 'Outils' });
     expect(
@@ -55,7 +55,7 @@ describe('ToolsPage', () => {
 
     await loadDemoData();
     const userYear = await createNode(null, 'Mes cours');
-    renderApp('/outils');
+    renderApp('/outils?tab=settings');
 
     const removeBtn = await screen.findByRole('button', {
       name: "Retirer l'exemple",

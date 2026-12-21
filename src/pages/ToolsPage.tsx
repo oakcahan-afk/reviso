@@ -1,7 +1,10 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { setThemePreference } from '../components/layout/theme';
+import { QuestionsTab } from '../components/tools/QuestionsTab';
+import { TimerTab } from '../components/tools/TimerTab';
 import { db } from '../db/database';
 import { removeDemoData } from '../db/demo';
 import { DEFAULT_SETTINGS, updateSettings } from '../db/settings';
@@ -10,18 +13,26 @@ import {
   DEFAULT_QCM_GRADING_SCALE,
   validateGradingScale,
 } from '../engine/grading';
-import {
-  getChildren,
-  getNodeEffectiveState,
-  type NodeIndex,
-} from '../engine/hierarchy';
+import { collectActiveSubjects, type NodeIndex } from '../engine/hierarchy';
 import { useNodeIndex } from '../hooks/useNodeIndex';
 import type {
   AppSettings,
-  HierarchyNode,
   QcmGradingScale,
   ThemePreference,
 } from '../types';
+
+type ToolsTabId = 'questions' | 'timer' | 'settings';
+
+interface ToolsTabDef {
+  id: ToolsTabId;
+  label: string;
+}
+
+const TOOLS_TABS: readonly ToolsTabDef[] = [
+  { id: 'questions', label: 'Carnet de questions' },
+  { id: 'timer', label: 'Chronomètre' },
+  { id: 'settings', label: 'Paramètres' },
+];
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'light', label: 'Clair' },
@@ -29,29 +40,17 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'Système' },
 ];
 
+function parseToolsTab(raw: string | null): ToolsTabId {
+  if (raw === 'questions' || raw === 'timer' || raw === 'settings') {
+    return raw;
+  }
+  return 'questions';
+}
+
 function parseNumericInput(raw: string): number {
   const trimmed = raw.trim().replace(',', '.');
   if (trimmed.length === 0) return Number.NaN;
   return Number(trimmed);
-}
-
-function collectActiveSubjects(index: NodeIndex): HierarchyNode[] {
-  const subjects: HierarchyNode[] = [];
-
-  const visit = (parentId: string | null) => {
-    for (const node of getChildren(index, parentId)) {
-      const state = getNodeEffectiveState(index, node.id);
-      if (state.archived || state.archivedInherited) continue;
-      if (node.type === 'subject') {
-        subjects.push(node);
-      } else {
-        visit(node.id);
-      }
-    }
-  };
-
-  visit(null);
-  return subjects;
 }
 
 function FsrsSettingsCard({
@@ -567,6 +566,8 @@ function DefaultGradingScaleCard({
 }
 
 export function ToolsPage() {
+  const tabsPrefix = useId();
+  const [searchParams, setSearchParams] = useSearchParams();
   const settings = useLiveQuery(
     async () => (await db.appSettings.get('settings')) ?? DEFAULT_SETTINGS,
   );
@@ -576,6 +577,18 @@ export function ToolsPage() {
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [removingDemo, setRemovingDemo] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+
+  const activeTab = parseToolsTab(searchParams.get('tab'));
+
+  const handleSelectTab = (tabId: ToolsTabId) => {
+    const next = new URLSearchParams(searchParams);
+    if (tabId === 'questions') {
+      next.delete('tab');
+    } else {
+      next.set('tab', tabId);
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   if (settings === undefined || index === undefined) {
     return (
@@ -612,94 +625,132 @@ export function ToolsPage() {
   };
 
   return (
-    <section className="space-y-8">
+    <section className="space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
           Outils
         </h1>
         <p className="text-sm text-neutral-500 dark:text-neutral-400">
-          Réglages et outils locaux.
+          Carnet de questions, chronomètre et réglages locaux.
         </p>
       </header>
 
-      <div className="space-y-6">
-        <section className="space-y-3 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40">
-          <div className="space-y-0.5">
-            <h2 className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-              Apparence
-            </h2>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400">
-              Choisissez le thème affiché sur cet appareil.
-            </p>
-          </div>
-
-          <div
-            role="group"
-            aria-label="Apparence"
-            className="inline-flex rounded-xl bg-neutral-100 p-1 dark:bg-neutral-800/80"
-          >
-            {THEME_OPTIONS.map((option) => {
-              const active = currentTheme === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => void handleSelectTheme(option.value)}
-                  className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
-                    active
-                      ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-neutral-100'
-                      : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {themeError && (
-            <p
-              role="alert"
-              className="text-xs font-medium text-red-600 dark:text-red-400"
-            >
-              {themeError}
-            </p>
-          )}
-        </section>
-
-        <FsrsSettingsCard
-          initialSettings={settings}
-          index={index}
-        />
-
-        <DefaultGradingScaleCard
-          initialScale={
-            settings.defaultQcmGradingScale ?? DEFAULT_QCM_GRADING_SCALE
-          }
-        />
-
-        {hasDemoData && (
-          <section className="space-y-3 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40">
-            <div className="space-y-0.5">
-              <h2 className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-                Exemple
-              </h2>
-              <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                Des données de démonstration sont actuellement chargées.
-              </p>
-            </div>
+      <div
+        role="tablist"
+        aria-label="Outils"
+        className="flex flex-wrap gap-1 border-b border-neutral-200 dark:border-neutral-800"
+      >
+        {TOOLS_TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
             <button
+              key={tab.id}
+              id={`${tabsPrefix}-tab-${tab.id}`}
               type="button"
-              onClick={() => {
-                setRemoveError(null);
-                setConfirmRemoveOpen(true);
-              }}
-              className="rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls={`${tabsPrefix}-panel-${tab.id}`}
+              onClick={() => handleSelectTab(tab.id)}
+              className={`-mb-px border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
+                isActive
+                  ? 'border-neutral-900 text-neutral-900 dark:border-neutral-100 dark:text-neutral-100'
+                  : 'border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-800 dark:text-neutral-400 dark:hover:border-neutral-700 dark:hover:text-neutral-200'
+              }`}
             >
-              Retirer l&apos;exemple
+              {tab.label}
             </button>
-          </section>
+          );
+        })}
+      </div>
+
+      <div
+        id={`${tabsPrefix}-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`${tabsPrefix}-tab-${activeTab}`}
+      >
+        {activeTab === 'questions' && <QuestionsTab index={index} />}
+        {activeTab === 'timer' && <TimerTab index={index} />}
+        {activeTab === 'settings' && (
+          <div className="space-y-6">
+            <section className="space-y-3 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40">
+              <div className="space-y-0.5">
+                <h2 className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+                  Apparence
+                </h2>
+                <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                  Choisissez le thème affiché sur cet appareil.
+                </p>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Apparence"
+                className="inline-flex rounded-xl bg-neutral-100 p-1 dark:bg-neutral-800/80"
+              >
+                {THEME_OPTIONS.map((option) => {
+                  const active = currentTheme === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => void handleSelectTheme(option.value)}
+                      className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
+                        active
+                          ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-neutral-100'
+                          : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {themeError && (
+                <p
+                  role="alert"
+                  className="text-xs font-medium text-red-600 dark:text-red-400"
+                >
+                  {themeError}
+                </p>
+              )}
+            </section>
+
+            <FsrsSettingsCard
+              initialSettings={settings}
+              index={index}
+            />
+
+            <DefaultGradingScaleCard
+              initialScale={
+                settings.defaultQcmGradingScale ?? DEFAULT_QCM_GRADING_SCALE
+              }
+            />
+
+            {hasDemoData && (
+              <section className="space-y-3 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40">
+                <div className="space-y-0.5">
+                  <h2 className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+                    Exemple
+                  </h2>
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                    Des données de démonstration sont actuellement chargées.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRemoveError(null);
+                    setConfirmRemoveOpen(true);
+                  }}
+                  className="rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+                >
+                  Retirer l&apos;exemple
+                </button>
+              </section>
+            )}
+          </div>
         )}
       </div>
 

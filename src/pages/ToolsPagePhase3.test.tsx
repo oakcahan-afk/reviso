@@ -20,7 +20,7 @@ describe('ToolsPage — Phase 3 settings', () => {
     const archivedSubject = await createNode(semester.id, 'Ancien cours');
     await setArchived(archivedSubject.id, true);
 
-    renderApp('/outils');
+    renderApp('/outils?tab=settings');
 
     const fsrsHeading = await screen.findByRole('heading', {
       name: 'Répétition espacée (FSRS)',
@@ -93,7 +93,7 @@ describe('ToolsPage — Phase 3 settings', () => {
       },
     });
 
-    renderApp('/outils');
+    renderApp('/outils?tab=settings');
 
     const fsrsHeading = await screen.findByRole('heading', {
       name: 'Répétition espacée (FSRS)',
@@ -146,7 +146,7 @@ describe('ToolsPage — Phase 3 settings', () => {
 
   test('modifie defaultQcmGradingScale, rejette un barème non décroissant et réinitialise aux valeurs par défaut', async () => {
     const user = userEvent.setup();
-    renderApp('/outils');
+    renderApp('/outils?tab=settings');
 
     const gradingHeading = await screen.findByRole('heading', {
       name: 'Barème QCM par défaut',

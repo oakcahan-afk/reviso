@@ -160,3 +160,25 @@ export function isCardEligible(
 
   return chapter.seenInClass && (sub?.seenInClass ?? true) && card.seenInClass;
 }
+
+/**
+ * Retourne toutes les matières actives (non archivées directement ou par héritage) dans l'ordre hiérarchique.
+ */
+export function collectActiveSubjects(index: NodeIndex): HierarchyNode[] {
+  const subjects: HierarchyNode[] = [];
+
+  const visit = (parentId: string | null) => {
+    for (const node of getChildren(index, parentId)) {
+      const state = getNodeEffectiveState(index, node.id);
+      if (state.archived || state.archivedInherited) continue;
+      if (node.type === 'subject') {
+        subjects.push(node);
+      } else {
+        visit(node.id);
+      }
+    }
+  };
+
+  visit(null);
+  return subjects;
+}
