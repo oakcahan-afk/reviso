@@ -1,4 +1,11 @@
-import type { Card, HierarchyNode, NodeType, StudySheet } from '../types';
+import type {
+  Card,
+  HierarchyNode,
+  NodeType,
+  QcmGradingScale,
+  StudySheet,
+} from '../types';
+import { validateGradingScale } from '../engine/grading';
 import {
   CHILD_TYPE,
   buildNodeIndex,
@@ -228,7 +235,12 @@ export async function createNode(
  */
 export async function updateNode(
   id: string,
-  patch: { name?: string; color?: string; examDate?: string | null },
+  patch: {
+    name?: string;
+    color?: string;
+    examDate?: string | null;
+    customGradingScale?: QcmGradingScale | null;
+  },
 ): Promise<void> {
   await db.transaction('rw', db.hierarchyNodes, async () => {
     const node = await db.hierarchyNodes.get(id);
@@ -259,6 +271,22 @@ export async function updateNode(
         delete next.examDate;
       } else {
         next.examDate = patch.examDate;
+      }
+    }
+    if (patch.customGradingScale !== undefined) {
+      if (node.type !== 'subject') {
+        throw new HierarchyError(
+          'Le barème QCM personnalisé ne peut être défini que sur une matière.',
+        );
+      }
+      if (patch.customGradingScale === null) {
+        delete next.customGradingScale;
+      } else {
+        const validationError = validateGradingScale(patch.customGradingScale);
+        if (validationError !== null) {
+          throw new HierarchyError(validationError);
+        }
+        next.customGradingScale = patch.customGradingScale;
       }
     }
 
