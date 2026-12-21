@@ -1,12 +1,34 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { db } from '../../db/database';
 import { createNode, setArchived } from '../../db/hierarchy';
 import { createCard } from '../../db/cards';
+import * as imageCompress from '../../engine/imageCompress';
 import { CardEditor } from './CardEditor';
 import { CardEditorModal } from './CardEditorModal';
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 async function seedProgram() {
   const year = await createNode(null, 'PASS');
@@ -298,5 +320,124 @@ describe('CardEditor', () => {
     expect(
       within(dialog).getByTestId('card-editor-preview'),
     ).toHaveTextContent('Question modale');
+  });
+
+  test("ignore la fin ou l'échec d'une compression recto/verso si Enregistrer et ajouter une autre a déjà réinitialisé le brouillon", async () => {
+    const user = userEvent.setup();
+    const { chapter1 } = await seedProgram();
+    const frontDeferred = createDeferred<imageCompress.CompressedImage>();
+    const backDeferred = createDeferred<imageCompress.CompressedImage>();
+
+    const frontFile = new File(['front'], 'front.png', { type: 'image/png' });
+    const backFile = new File(['back'], 'back.png', { type: 'image/png' });
+    vi.spyOn(imageCompress, 'compressImageFile').mockImplementation((file) =>
+      file === frontFile ? frontDeferred.promise : backDeferred.promise,
+    );
+
+    renderInRouter(
+      <CardEditor
+        mode="create"
+        defaultChapterId={chapter1.id}
+        showSaveAndContinue
+      />,
+    );
+
+    const frontInput = await screen.findByLabelText(/^recto$/i);
+    const backInput = screen.getByLabelText(/^verso$/i);
+    await user.type(frontInput, 'Recto texte');
+    await user.type(backInput, 'Verso texte');
+
+    fireEvent.paste(frontInput, {
+      clipboardData: {
+        items: [{ kind: 'file', type: 'image/png', getAsFile: () => frontFile }],
+        files: [frontFile],
+      },
+    });
+    fireEvent.paste(backInput, {
+      clipboardData: {
+        items: [{ kind: 'file', type: 'image/png', getAsFile: () => backFile }],
+        files: [backFile],
+      },
+    });
+
+    await user.click(
+      screen.getByRole('button', { name: /enregistrer et ajouter une autre/i }),
+    );
+    expect(await screen.findByText(/carte enregistrée/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^recto$/i)).toHaveValue('');
+
+    await act(async () => {
+      frontDeferred.resolve({
+        dataUrl: 'data:image/webp;base64,UklGRg==',
+        mimeType: 'image/webp',
+        size: 4,
+      });
+      backDeferred.reject(
+        new imageCompress.ImageCompressError('Échec de compression obsolète.'),
+      );
+      await Promise.allSettled([frontDeferred.promise, backDeferred.promise]);
+    });
+
+    expect(
+      screen.queryByRole('img', { name: /pièce jointe/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(await db.media.count()).toBe(0);
+    expect(await db.cards.count()).toBe(1);
+  });
+
+  test("ignore la fin d'une compression d'occlusion lancée avant Enregistrer et ajouter une autre", async () => {
+    const user = userEvent.setup();
+    const { chapter1 } = await seedProgram();
+    const occlusionDeferred = createDeferred<imageCompress.CompressedImage>();
+    const occlusionFile = new File(['occ'], 'schema.png', { type: 'image/png' });
+
+    vi.spyOn(imageCompress, 'compressImageFile').mockReturnValue(
+      occlusionDeferred.promise,
+    );
+
+    renderInRouter(
+      <CardEditor
+        mode="create"
+        defaultChapterId={chapter1.id}
+        showSaveAndContinue
+      />,
+    );
+
+    const frontInput = await screen.findByLabelText(/^recto$/i);
+    await user.type(frontInput, 'Recto');
+    await user.type(screen.getByLabelText(/^verso$/i), 'Verso');
+
+    await user.click(screen.getByRole('button', { name: /occlusion d'image/i }));
+    const dropzone = screen.getByTestId('occlusion-dropzone');
+    fireEvent.paste(dropzone, {
+      clipboardData: {
+        items: [
+          { kind: 'file', type: 'image/png', getAsFile: () => occlusionFile },
+        ],
+        files: [occlusionFile],
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: /^flashcard$/i }));
+    await user.click(
+      screen.getByRole('button', { name: /enregistrer et ajouter une autre/i }),
+    );
+    expect(await screen.findByText(/carte enregistrée/i)).toBeInTheDocument();
+
+    await act(async () => {
+      occlusionDeferred.resolve({
+        dataUrl: 'data:image/webp;base64,UklGRg==',
+        mimeType: 'image/webp',
+        size: 4,
+      });
+      await occlusionDeferred.promise;
+    });
+
+    await user.click(screen.getByRole('button', { name: /occlusion d'image/i }));
+    expect(screen.getByTestId('occlusion-dropzone')).toBeInTheDocument();
+    expect(screen.queryByTestId('occlusion-canvas')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(await db.media.count()).toBe(0);
   });
 });

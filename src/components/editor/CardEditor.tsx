@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -241,6 +242,18 @@ export function CardEditor({
     el: HTMLTextAreaElement | null;
     apply: (nextValue: string) => void;
   }>({ el: null, apply: () => {} });
+  const draftSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const isDraftActive = (startedSeq: number): boolean =>
+    mountedRef.current && draftSeqRef.current === startedSeq;
 
   const existingMediaIds = useMemo(
     () => (initialCard ? getCardMediaIds(initialCard) : EMPTY_MEDIA_IDS),
@@ -496,17 +509,20 @@ export function CardEditor({
   const compressFilesToDraft = async (
     files: File[],
     setError: (msg: string | null) => void,
+    startedSeq: number,
   ): Promise<DraftImageEntry[]> => {
     setError(null);
     const added: DraftImageEntry[] = [];
     for (const file of files) {
       try {
         const compressed = await compressImageFile(file);
+        if (!isDraftActive(startedSeq)) return [];
         added.push({
           kind: 'new',
           media: { id: newId(), ...compressed },
         });
       } catch (err) {
+        if (!isDraftActive(startedSeq)) return [];
         const message =
           err instanceof ImageCompressError
             ? err.message
@@ -518,37 +534,54 @@ export function CardEditor({
   };
 
   const handleAddFrontFiles = async (files: File[]) => {
+    const startedSeq = draftSeqRef.current;
     clearSavedNotice();
-    const added = await compressFilesToDraft(files, setFrontImageError);
-    if (added.length > 0) {
-      setFrontImages((prev) => [...prev, ...added]);
-    }
+    const added = await compressFilesToDraft(
+      files,
+      setFrontImageError,
+      startedSeq,
+    );
+    if (!isDraftActive(startedSeq) || added.length === 0) return;
+    setFrontImages((prev) => [...prev, ...added]);
   };
 
   const handleAddBackFiles = async (files: File[]) => {
+    const startedSeq = draftSeqRef.current;
     clearSavedNotice();
-    const added = await compressFilesToDraft(files, setBackImageError);
-    if (added.length > 0) {
-      setBackImages((prev) => [...prev, ...added]);
-    }
+    const added = await compressFilesToDraft(
+      files,
+      setBackImageError,
+      startedSeq,
+    );
+    if (!isDraftActive(startedSeq) || added.length === 0) return;
+    setBackImages((prev) => [...prev, ...added]);
   };
 
   const handleOcclusionImageFile = async (file: File) => {
+    const startedSeq = draftSeqRef.current;
     clearSavedNotice();
-    const added = await compressFilesToDraft([file], setOcclusionImageError);
-    if (added.length > 0) {
-      setOcclusionImage(added[0]);
-    }
+    const added = await compressFilesToDraft(
+      [file],
+      setOcclusionImageError,
+      startedSeq,
+    );
+    if (!isDraftActive(startedSeq) || added.length === 0) return;
+    setOcclusionImage(added[0]);
   };
 
-  const handlePasteImages =
-    (addFiles: (files: File[]) => Promise<void>) =>
-    (e: ClipboardEvent<HTMLTextAreaElement>) => {
-      const files = extractImagesFromClipboard(e);
-      if (files.length === 0) return;
-      e.preventDefault();
-      void addFiles(files);
-    };
+  const handlePasteFront = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = extractImagesFromClipboard(e);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void handleAddFrontFiles(files);
+  };
+
+  const handlePasteBack = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = extractImagesFromClipboard(e);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void handleAddBackFiles(files);
+  };
 
   const removeFrontImage = (mediaId: string) => {
     clearSavedNotice();
@@ -596,7 +629,8 @@ export function CardEditor({
     setOcclusionImageError(null);
     setSubmitError(null);
     activeFieldRef.current = null;
-    setDraftSeq((seq) => seq + 1);
+    draftSeqRef.current += 1;
+    setDraftSeq(draftSeqRef.current);
     setViewMode('edit');
   };
 
@@ -883,7 +917,7 @@ export function CardEditor({
                       setFront(nextValue);
                     })
                   }
-                  onPaste={handlePasteImages(handleAddFrontFiles)}
+                  onPaste={handlePasteFront}
                   placeholder="Question, terme ou formule (Ctrl/Cmd+V pour coller une image)"
                   className={buildInputClasses('resize-y')}
                 />
@@ -916,7 +950,7 @@ export function CardEditor({
                       setBack(nextValue);
                     })
                   }
-                  onPaste={handlePasteImages(handleAddBackFiles)}
+                  onPaste={handlePasteBack}
                   placeholder="Réponse attendue (Ctrl/Cmd+V pour coller une image)"
                   className={buildInputClasses('resize-y')}
                 />
@@ -1006,7 +1040,7 @@ export function CardEditor({
                       setFront(nextValue);
                     })
                   }
-                  onPaste={handlePasteImages(handleAddFrontFiles)}
+                  onPaste={handlePasteFront}
                   placeholder="Question ou contexte clinique / scientifique"
                   className={buildInputClasses('resize-y')}
                 />
@@ -1102,7 +1136,7 @@ export function CardEditor({
                       setFront(nextValue);
                     })
                   }
-                  onPaste={handlePasteImages(handleAddFrontFiles)}
+                  onPaste={handlePasteFront}
                   placeholder="Énoncé du problème ou mécanisme à résoudre"
                   className={buildInputClasses('resize-y')}
                 />
@@ -1145,7 +1179,7 @@ export function CardEditor({
                       setBack(nextValue);
                     })
                   }
-                  onPaste={handlePasteImages(handleAddBackFiles)}
+                  onPaste={handlePasteBack}
                   placeholder="Conclusion ou résultat final"
                   className={buildInputClasses('resize-y')}
                 />
