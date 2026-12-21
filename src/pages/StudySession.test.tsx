@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, test } from 'vitest';
-import { createCard } from '../db/cards';
+import { createCard, deleteCard } from '../db/cards';
 import { db } from '../db/database';
 import { createNode } from '../db/hierarchy';
 import { routes } from '../router';
@@ -523,5 +523,70 @@ describe('StudySessionPage (#/session)', () => {
     expect(
       screen.getByText(/1 carte a rejoint vos Points faibles/i),
     ).toBeInTheDocument();
+  });
+
+  test('10. Supprimer la carte courante déjà révélée réinitialise revealed, hintVisible et qcmGradeResult pour la carte suivante', async () => {
+    const user = userEvent.setup();
+    const { chapter } = await seedHierarchy();
+    const qcmWithHint = await createCard({
+      chapterId: chapter.id,
+      type: 'qcm',
+      tags: ['Annale 2025'],
+      front: 'QCM qui va être supprimé',
+      hint: 'Indice du QCM supprimé',
+      options: [
+        { id: 'A', text: 'Proposition vraie', isCorrect: true },
+        { id: 'B', text: 'Proposition fausse', isCorrect: false },
+      ],
+    });
+    const nextFlashcard = await createFlashcard(
+      chapter.id,
+      'Recto de la carte suivante',
+      'Verso de la carte suivante',
+      'Indice de la carte suivante',
+    );
+
+    renderSession({
+      mode: 'daily',
+      title: 'Session suppression en direct',
+      cardIds: [qcmWithHint.id, nextFlashcard.id],
+      updateFsrs: true,
+    });
+
+    expect(
+      await screen.findByText('QCM qui va être supprimé'),
+    ).toBeInTheDocument();
+
+    // Affiche l'indice, coche A et valide le QCM -> revealed = true + bandeau de score affiché
+    await user.keyboard('h');
+    expect(
+      await screen.findByText('Indice du QCM supprimé'),
+    ).toBeInTheDocument();
+    const checkboxes = screen.getAllByRole('checkbox');
+    await user.click(checkboxes[0]);
+    await user.keyboard(' ');
+
+    expect(await screen.findByText(/1 \/ 1 pt/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Bien/i })).toBeInTheDocument();
+
+    // Supprime la carte courante en base (ex. depuis un autre onglet)
+    await deleteCard(qcmWithHint.id);
+
+    // La carte suivante s'affiche NON révélée, sans l'indice et sans le bandeau de score de l'ancienne carte
+    expect(
+      await screen.findByText('Recto de la carte suivante'),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Verso de la carte suivante'),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Indice de la carte suivante'),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText(/1 \/ 1 pt/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /Bien/i }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

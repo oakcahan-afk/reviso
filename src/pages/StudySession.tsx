@@ -126,6 +126,7 @@ export function StudySessionPage() {
     config ? [...config.cardIds] : [],
   );
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [prevSlotKey, setPrevSlotKey] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [revealedAt, setRevealedAt] = useState<Date | null>(null);
   const [hintVisible, setHintVisible] = useState(false);
@@ -213,6 +214,27 @@ export function StudySessionPage() {
     !isCompleted && effectiveIndex < queue.length
       ? queue[effectiveIndex]
       : null;
+  const activeSlotKey = currentCardId
+    ? `${effectiveIndex}-${currentCardId}`
+    : null;
+
+  // Réinitialise l'état par carte dès que le créneau actif change (ex. suppression en cours de carte)
+  if (prevSlotKey !== activeSlotKey) {
+    setPrevSlotKey(activeSlotKey);
+    if (prevSlotKey !== null) {
+      setRevealed(false);
+      setRevealedAt(null);
+      setHintVisible(false);
+      setQcmGradeResult(null);
+      setEditOpen(false);
+      setHintEditorOpen(false);
+      if (activeSlotKey === null) {
+        setActivePanel(null);
+        setExitConfirmOpen(false);
+      }
+    }
+  }
+
   const currentCard =
     currentCardId && cardsMap ? (cardsMap.get(currentCardId) ?? null) : null;
   const currentProgress =
@@ -246,8 +268,8 @@ export function StudySessionPage() {
   }, [currentCard, nodeIndex]);
 
   const logSessionOnce = useCallback(
-    async (cardsReviewedOverride?: number) => {
-      if (loggedRef.current || !config) return;
+    async (cardsReviewedOverride?: number): Promise<number | null> => {
+      if (loggedRef.current || !config) return null;
       loggedRef.current = true;
       const endedDate = new Date();
       const elapsedSeconds = Math.max(
@@ -264,15 +286,24 @@ export function StudySessionPage() {
         endedAt: endedDate.toISOString(),
         incrementDailyCards: false,
       });
+
+      return elapsedSeconds;
     },
     [config, sessionStart.iso, sessionStart.ms],
   );
 
-  // Synchronise la journalisation si la file se vide suite à la suppression des dernières cartes
+  // Synchronise la journalisation et la durée affichée si la file se vide suite à la suppression des dernières cartes
   useEffect(() => {
-    if (isQueueExhausted) {
-      void logSessionOnce();
-    }
+    if (!isQueueExhausted) return;
+    let cancelled = false;
+    void logSessionOnce().then((elapsedSeconds) => {
+      if (!cancelled && elapsedSeconds !== null) {
+        setCompletedDurationSeconds(Math.max(1, elapsedSeconds));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isQueueExhausted, logSessionOnce]);
 
   const finishSession = useCallback(
