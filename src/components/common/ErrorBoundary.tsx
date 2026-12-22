@@ -5,24 +5,60 @@ export interface ErrorBoundaryProps {
   children: ReactNode;
   onReload?: () => void;
   onGoHome?: () => void;
+  resetKey?: string;
 }
 
 export interface ErrorBoundaryState {
   hasError: boolean;
+  prevResetKey: string | undefined;
 }
 
 export class ErrorBoundary extends Component<
   ErrorBoundaryProps,
   ErrorBoundaryState
 > {
-  state: ErrorBoundaryState = { hasError: false };
+  state: ErrorBoundaryState = {
+    hasError: false,
+    prevResetKey: this.props.resetKey,
+  };
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
+  private hashChangeHandler: (() => void) | null = null;
+  private hashResetTimer: number | null = null;
+
+  static getDerivedStateFromError(): Partial<ErrorBoundaryState> {
     return { hasError: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: ErrorBoundaryProps,
+    state: ErrorBoundaryState,
+  ): Partial<ErrorBoundaryState> | null {
+    if (props.resetKey !== state.prevResetKey) {
+      return {
+        prevResetKey: props.resetKey,
+        ...(state.hasError ? { hasError: false } : {}),
+      };
+    }
+    return null;
   }
 
   componentDidCatch(_error: Error, _errorInfo: ErrorInfo): void {
     // L'erreur est déjà interceptée par getDerivedStateFromError pour afficher l'écran de secours.
+  }
+
+  componentWillUnmount(): void {
+    this.clearPendingHashReset();
+  }
+
+  private clearPendingHashReset() {
+    if (this.hashChangeHandler && typeof window !== 'undefined') {
+      window.removeEventListener('hashchange', this.hashChangeHandler);
+    }
+    this.hashChangeHandler = null;
+    if (this.hashResetTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.hashResetTimer);
+    }
+    this.hashResetTimer = null;
   }
 
   private handleReload = () => {
@@ -38,9 +74,33 @@ export class ErrorBoundary extends Component<
   private handleGoHome = () => {
     if (this.props.onGoHome) {
       this.props.onGoHome();
-    } else if (typeof window !== 'undefined') {
-      window.location.hash = '#/';
+      if (this.props.resetKey === undefined) {
+        this.setState({ hasError: false });
+      }
+      return;
     }
+
+    if (typeof window !== 'undefined') {
+      const targetHash = '#/';
+      const hashChanged = window.location.hash !== targetHash;
+      window.location.hash = targetHash;
+
+      if (!hashChanged) {
+        this.setState({ hasError: false });
+        return;
+      }
+
+      this.clearPendingHashReset();
+      const completeReset = () => {
+        this.clearPendingHashReset();
+        this.setState({ hasError: false });
+      };
+      this.hashChangeHandler = completeReset;
+      window.addEventListener('hashchange', completeReset, { once: true });
+      this.hashResetTimer = window.setTimeout(completeReset, 100);
+      return;
+    }
+
     this.setState({ hasError: false });
   };
 
