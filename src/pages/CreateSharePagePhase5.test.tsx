@@ -461,7 +461,9 @@ describe('CreateSharePage Phase 5 — CSV, Export sélectif & Bibliothèque', ()
     expect(screen.getByText(/^officiel$/i)).toBeInTheDocument();
     expect(screen.getByText(/v1\.0/i)).toBeInTheDocument();
 
-    const installBtn = screen.getByRole('button', { name: /^installer$/i });
+    const installBtn = await screen.findByRole('button', {
+      name: /^installer$/i,
+    });
     await user.click(installBtn);
 
     expect(await screen.findByText(/^installé$/i)).toBeInTheDocument();
