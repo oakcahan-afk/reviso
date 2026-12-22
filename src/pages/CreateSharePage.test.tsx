@@ -18,7 +18,7 @@ describe('CreateSharePage', () => {
     const user = userEvent.setup();
     renderApp('/creer');
 
-    const tabQuick = screen.getByRole('tab', { name: /éditeur rapide/i });
+    const tabQuick = await screen.findByRole('tab', { name: /éditeur rapide/i });
     const tabAi = screen.getByRole('tab', { name: /import ia/i });
     const tabCsv = screen.getByRole('tab', { name: /import csv/i });
     const tabExport = screen.getByRole('tab', { name: /exporter/i });

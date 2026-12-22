@@ -4,8 +4,9 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { normalizeBasePath } from './src/lib/basePath.ts';
 
-const APP_BASE = '/reviso/';
+const APP_BASE = normalizeBasePath(process.env.VITE_BASE_PATH);
 
 export default defineConfig({
   base: APP_BASE,
@@ -14,7 +15,11 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icons/*.png', 'icons/icon.svg', 'icons/favicon.ico'],
+      includeAssets: [
+        'icons/apple-touch-icon-180x180.png',
+        'icons/favicon.ico',
+        'icons/icon.svg',
+      ],
       manifest: {
         name: 'Reviso',
         short_name: 'Reviso',
@@ -51,19 +56,51 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff,woff2,ttf}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
+        globIgnores: ['**/decks/**', '**/icons/**'],
         runtimeCaching: [
           {
             urlPattern: /\/decks\/.*\.json$/,
             handler: 'NetworkFirst',
             options: {
               cacheName: 'reviso-decks-cache',
+              networkTimeoutSeconds: 3,
             },
           },
         ],
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
+            },
+            {
+              name: 'vendor-katex',
+              test: /node_modules[\\/]katex[\\/]/,
+            },
+            {
+              name: 'vendor-dexie',
+              test: /node_modules[\\/](dexie|dexie-react-hooks)[\\/]/,
+            },
+            {
+              name: 'vendor-import',
+              test: /node_modules[\\/](zod|papaparse)[\\/]/,
+            },
+            {
+              name: 'vendor-ui',
+              test: /node_modules[\\/](lucide-react|@dnd-kit|ts-fsrs)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   test: {
     globals: true,
     environment: 'jsdom',
