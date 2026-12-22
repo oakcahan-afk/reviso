@@ -484,14 +484,13 @@ const aiStudySheetSchema = z.object({
   updatedAt: z.string().optional(),
 });
 
-const aiImportSchema = z.union([
-  z.array(aiCardSchema),
-  z.object({
-    path: nodePathSpecSchema.optional(),
-    cards: z.array(aiCardSchema),
-    studySheets: z.array(aiStudySheetSchema).optional(),
-  }),
-]);
+const aiImportArraySchema = z.array(aiCardSchema);
+
+const aiImportObjectSchema = z.object({
+  path: nodePathSpecSchema.optional(),
+  cards: z.array(aiCardSchema),
+  studySheets: z.array(aiStudySheetSchema).optional(),
+});
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -607,20 +606,26 @@ function parseDeckPackage(parsed: unknown):
 function parseAiImport(parsed: unknown):
   | { ok: true; bundle: NormalizedImportBundle }
   | { ok: false; errors: string[] } {
-  const result = aiImportSchema.safeParse(parsed);
-  if (!result.success) {
-    return { ok: false, errors: formatZodIssues(result.error) };
-  }
+  let rootPath: NodePathSpec | undefined;
+  let rawCards: Array<z.infer<typeof aiCardSchema>>;
+  let rawSheets: Array<z.infer<typeof aiStudySheetSchema>>;
 
-  const rootPath = Array.isArray(result.data)
-    ? undefined
-    : normalizePathSpec(result.data.path);
-  const rawCards = Array.isArray(result.data)
-    ? result.data
-    : result.data.cards;
-  const rawSheets = Array.isArray(result.data)
-    ? []
-    : (result.data.studySheets ?? []);
+  if (Array.isArray(parsed)) {
+    const result = aiImportArraySchema.safeParse(parsed);
+    if (!result.success) {
+      return { ok: false, errors: formatZodIssues(result.error) };
+    }
+    rawCards = result.data;
+    rawSheets = [];
+  } else {
+    const result = aiImportObjectSchema.safeParse(parsed);
+    if (!result.success) {
+      return { ok: false, errors: formatZodIssues(result.error) };
+    }
+    rootPath = normalizePathSpec(result.data.path);
+    rawCards = result.data.cards;
+    rawSheets = result.data.studySheets ?? [];
+  }
 
   if (rawCards.length === 0 && rawSheets.length === 0) {
     return {

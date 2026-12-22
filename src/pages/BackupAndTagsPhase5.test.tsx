@@ -140,6 +140,42 @@ describe('Phase 5 — Rappels de sauvegarde, Sauvegarde complète & Stockage, Ge
     ).toBeInTheDocument();
   });
 
+  test('BackupReminderBanner : si downloadJsonFile échoue, reste visible, affiche une alerte et ne remet pas cardsCreatedSinceBackup à 0', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(downloadLib, 'downloadJsonFile').mockImplementation(() => {
+      throw new Error('Échec du téléchargement disque plein');
+    });
+
+    const { chapter } = await seedBasicProgram();
+    await createCard({
+      chapterId: chapter.id,
+      type: 'flashcard',
+      front: 'Question',
+      back: 'Réponse',
+      tags: [],
+    });
+    await updateSettings({
+      cardsCreatedSinceBackup: 105,
+      lastBackupDate: null,
+    });
+
+    renderApp('/');
+    const saveNowBtn = await screen.findByRole('button', {
+      name: /sauvegarder maintenant/i,
+    });
+    await user.click(saveNowBtn);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/échec du téléchargement disque plein/i);
+    expect(
+      screen.getByRole('button', { name: /sauvegarder maintenant/i }),
+    ).toBeInTheDocument();
+
+    const saved = await getSettings();
+    expect(saved.cardsCreatedSinceBackup).toBe(105);
+    expect(saved.lastBackupDate).toBeNull();
+  });
+
   test('BackupReminderBanner sur /outils?tab=settings (raison combinée) + fallback stockage indisponible + état vide TagManagerCard', async () => {
     Object.defineProperty(navigator, 'storage', {
       configurable: true,

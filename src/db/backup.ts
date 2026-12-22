@@ -331,18 +331,19 @@ export async function applyDeckMerge(params: {
             ...cleanIncoming,
             seenInClass: existing.seenInClass,
             createdAt: existing.createdAt,
-            locallyModified: false,
           };
           if (isOfficialImport) {
             nextCard.isOfficial = true;
             nextCard.sourceDeckId = params.sourceDeckId;
-          } else {
+            nextCard.locallyModified = false;
+          } else if (existing.isOfficial || existing.sourceDeckId) {
             if (existing.isOfficial !== undefined) {
               nextCard.isOfficial = existing.isOfficial;
             }
             if (existing.sourceDeckId !== undefined) {
               nextCard.sourceDeckId = existing.sourceDeckId;
             }
+            nextCard.locallyModified = true;
           }
           return { existing, incoming: nextCard };
         });
@@ -472,39 +473,67 @@ export async function applyDeckMerge(params: {
   );
 }
 
-/**
- * Exporte l'intégralité des 10 tables Dexie dans une sauvegarde complète,
- * met à jour `lastBackupDate` et remet `cardsCreatedSinceBackup` à 0.
- */
-export async function exportFullBackup(): Promise<RevisoFullBackup> {
-  return db.transaction(
-    'rw',
-    [
-      db.hierarchyNodes,
-      db.cards,
-      db.media,
-      db.cardProgress,
-      db.studySheets,
-      db.questions,
-      db.studySessions,
-      db.dailyActivity,
-      db.installedDecks,
-      db.appSettings,
-    ],
-    async () => {
-      const timestamp = nowIso();
-      const currentSettings =
-        (await db.appSettings.get('settings')) ??
-        structuredClone(DEFAULT_SETTINGS);
-      const updatedSettings: AppSettings = {
-        ...currentSettings,
-        id: 'settings',
-        lastBackupDate: timestamp,
-        cardsCreatedSinceBackup: 0,
-      };
-      await db.appSettings.put(updatedSettings);
+const ALL_BACKUP_TABLES = [
+  db.hierarchyNodes,
+  db.cards,
+  db.media,
+  db.cardProgress,
+  db.studySheets,
+  db.questions,
+  db.studySessions,
+  db.dailyActivity,
+  db.installedDecks,
+  db.appSettings,
+] as const;
 
-      const [
+/**
+ * Construit un instantané complet des 10 tables Dexie en lecture seule, sans
+ * muter IndexedDB tant que le téléchargement du fichier n'a pas réussi.
+ */
+export async function buildFullBackupSnapshot(
+  exportedAt = nowIso(),
+): Promise<RevisoFullBackup> {
+  return db.transaction('r', [...ALL_BACKUP_TABLES], async () => {
+    const [
+      hierarchyNodes,
+      cards,
+      media,
+      cardProgress,
+      studySheets,
+      questions,
+      studySessions,
+      dailyActivity,
+      installedDecks,
+      rawAppSettings,
+    ] = await Promise.all([
+      db.hierarchyNodes.toArray(),
+      db.cards.toArray(),
+      db.media.toArray(),
+      db.cardProgress.toArray(),
+      db.studySheets.toArray(),
+      db.questions.toArray(),
+      db.studySessions.toArray(),
+      db.dailyActivity.toArray(),
+      db.installedDecks.toArray(),
+      db.appSettings.toArray(),
+    ]);
+
+    const currentSettings =
+      rawAppSettings.find((s) => s.id === 'settings') ??
+      structuredClone(DEFAULT_SETTINGS);
+    const snapshotSettings: AppSettings = {
+      ...currentSettings,
+      id: 'settings',
+      lastBackupDate: exportedAt,
+      cardsCreatedSinceBackup: 0,
+    };
+    const otherSettings = rawAppSettings.filter((s) => s.id !== 'settings');
+
+    return {
+      kind: 'reviso-backup',
+      schemaVersion: 1,
+      exportedAt,
+      data: {
         hierarchyNodes,
         cards,
         media,
@@ -514,39 +543,40 @@ export async function exportFullBackup(): Promise<RevisoFullBackup> {
         studySessions,
         dailyActivity,
         installedDecks,
-        appSettings,
-      ] = await Promise.all([
-        db.hierarchyNodes.toArray(),
-        db.cards.toArray(),
-        db.media.toArray(),
-        db.cardProgress.toArray(),
-        db.studySheets.toArray(),
-        db.questions.toArray(),
-        db.studySessions.toArray(),
-        db.dailyActivity.toArray(),
-        db.installedDecks.toArray(),
-        db.appSettings.toArray(),
-      ]);
+        appSettings: [snapshotSettings, ...otherSettings],
+      },
+    };
+  });
+}
 
-      return {
-        kind: 'reviso-backup',
-        schemaVersion: 1,
-        exportedAt: timestamp,
-        data: {
-          hierarchyNodes,
-          cards,
-          media,
-          cardProgress,
-          studySheets,
-          questions,
-          studySessions,
-          dailyActivity,
-          installedDecks,
-          appSettings,
-        },
-      };
-    },
-  );
+/**
+ * Enregistre la date de dernière sauvegarde et remet `cardsCreatedSinceBackup`
+ * à 0 après confirmation du téléchargement.
+ */
+export async function markFullBackupCompleted(
+  exportedAt: string,
+): Promise<void> {
+  await db.transaction('rw', db.appSettings, async () => {
+    const currentSettings =
+      (await db.appSettings.get('settings')) ??
+      structuredClone(DEFAULT_SETTINGS);
+    await db.appSettings.put({
+      ...currentSettings,
+      id: 'settings',
+      lastBackupDate: exportedAt,
+      cardsCreatedSinceBackup: 0,
+    });
+  });
+}
+
+/**
+ * Exporte l'intégralité des 10 tables Dexie dans une sauvegarde complète,
+ * met à jour `lastBackupDate` et remet `cardsCreatedSinceBackup` à 0.
+ */
+export async function exportFullBackup(): Promise<RevisoFullBackup> {
+  const snapshot = await buildFullBackupSnapshot();
+  await markFullBackupCompleted(snapshot.exportedAt);
+  return snapshot;
 }
 
 /**

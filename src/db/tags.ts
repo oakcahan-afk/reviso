@@ -32,6 +32,22 @@ function stringArraysEqual(a: string[], b: string[]): boolean {
   return true;
 }
 
+function buildTagUpdatedCard(
+  card: Card,
+  nextTags: string[],
+  timestamp: string,
+): Card {
+  const updated: Card = {
+    ...card,
+    tags: nextTags,
+    updatedAt: timestamp,
+  };
+  if (card.isOfficial || card.sourceDeckId) {
+    updated.locallyModified = true;
+  }
+  return updated;
+}
+
 /**
  * Liste tous les tags utilisés sur les cartes, agrégés sans sensibilité à la casse
  * et triés par fréquence décroissante puis par ordre alphabétique français.
@@ -110,11 +126,7 @@ export async function renameOrMergeTag(
       const nextTags = deduplicateTags(replaced);
 
       if (!stringArraysEqual(card.tags, nextTags)) {
-        cardsToUpdate.push({
-          ...card,
-          tags: nextTags,
-          updatedAt: timestamp,
-        });
+        cardsToUpdate.push(buildTagUpdatedCard(card, nextTags, timestamp));
       }
     }
 
@@ -156,11 +168,7 @@ export async function deleteTagGlobally(tag: string): Promise<number> {
         (t) => t.trim().toLowerCase() !== targetKey,
       );
       if (nextTags.length !== card.tags.length) {
-        cardsToUpdate.push({
-          ...card,
-          tags: nextTags,
-          updatedAt: timestamp,
-        });
+        cardsToUpdate.push(buildTagUpdatedCard(card, nextTags, timestamp));
       }
     }
 

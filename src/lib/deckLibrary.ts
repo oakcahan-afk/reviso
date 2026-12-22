@@ -86,7 +86,7 @@ export async function loadDeckManifest(): Promise<LoadedManifest> {
       manifest: validation.data,
       fromCache: false,
     };
-  } catch {
+  } catch (err) {
     const cached = readCachedManifest();
     if (cached) {
       return {
@@ -94,6 +94,10 @@ export async function loadDeckManifest(): Promise<LoadedManifest> {
         fromCache: true,
         cachedAt: cached.cachedAt,
       };
+    }
+
+    if (err instanceof LibraryError) {
+      throw err;
     }
 
     throw new LibraryError(

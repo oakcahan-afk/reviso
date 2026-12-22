@@ -2,7 +2,8 @@ import { useEffect, useId, useState, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Download, HardDrive, Upload } from 'lucide-react';
 import {
-  exportFullBackup,
+  buildFullBackupSnapshot,
+  markFullBackupCompleted,
   restoreFullBackup,
   type RestoreBackupSummary,
 } from '../../db/backup';
@@ -146,9 +147,10 @@ export function BackupStorageCard({ settings: settingsProp }: BackupStorageCardP
     setError(null);
     setStatusMessage(null);
     try {
-      const backup = await exportFullBackup();
+      const backup = await buildFullBackupSnapshot();
       const filename = `reviso-backup-${toLocalDateKey(new Date())}.reviso-backup.json`;
       downloadJsonFile(filename, backup);
+      await markFullBackupCompleted(backup.exportedAt);
       setStatusMessage(
         `Sauvegarde complète téléchargée (${backup.data.cards.length} ${
           backup.data.cards.length > 1 ? 'cartes' : 'carte'

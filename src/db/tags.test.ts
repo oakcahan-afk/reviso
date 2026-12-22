@@ -89,4 +89,44 @@ describe('src/db/tags', () => {
     expect((await db.cards.get('c2'))?.tags).toEqual([]);
     expect((await db.cards.get('c3'))?.tags).toEqual(['Gardé']);
   });
+
+  test('renameOrMergeTag et deleteTagGlobally marquent les cartes officielles locallyModified=true sans toucher les cartes personnelles', async () => {
+    await db.cards.bulkPut([
+      {
+        ...makeCard('official-rename', ['Ancien', 'Commun']),
+        isOfficial: true,
+        sourceDeckId: 'deck-officiel',
+        locallyModified: false,
+      },
+      {
+        ...makeCard('official-delete', ['ÀSupprimer', 'Commun']),
+        sourceDeckId: 'deck-officiel',
+        locallyModified: false,
+      },
+      makeCard('personal-card', ['Ancien', 'ÀSupprimer']),
+    ]);
+
+    await renameOrMergeTag('Ancien', 'Renommé');
+
+    const officialAfterRename = await db.cards.get('official-rename');
+    expect(officialAfterRename?.tags).toEqual(['Renommé', 'Commun']);
+    expect(officialAfterRename?.locallyModified).toBe(true);
+
+    const personalAfterRename = await db.cards.get('personal-card');
+    expect(personalAfterRename?.tags).toEqual(['Renommé', 'ÀSupprimer']);
+    expect(personalAfterRename && 'locallyModified' in personalAfterRename).toBe(false);
+
+    // Une carte officielle non touchée par le renommage garde locallyModified=false
+    expect((await db.cards.get('official-delete'))?.locallyModified).toBe(false);
+
+    await deleteTagGlobally('ÀSupprimer');
+
+    const officialAfterDelete = await db.cards.get('official-delete');
+    expect(officialAfterDelete?.tags).toEqual(['Commun']);
+    expect(officialAfterDelete?.locallyModified).toBe(true);
+
+    const personalAfterDelete = await db.cards.get('personal-card');
+    expect(personalAfterDelete?.tags).toEqual(['Renommé']);
+    expect(personalAfterDelete && 'locallyModified' in personalAfterDelete).toBe(false);
+  });
 });

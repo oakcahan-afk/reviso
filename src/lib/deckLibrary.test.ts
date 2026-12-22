@@ -209,16 +209,40 @@ describe('Client Bibliothèque (src/lib/deckLibrary.ts)', () => {
     expect(result.manifest).toEqual(validManifest);
   });
 
-  it('loadDeckManifest lève LibraryError sans cache et hors-ligne', async () => {
+  it('loadDeckManifest lève le message spécifique LibraryError sur HTTP 404/500 ou schéma invalide sans cache, tout en gardant le message hors-ligne sur erreur réseau', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockRejectedValue(new TypeError('NetworkError')),
     );
 
-    await expect(loadDeckManifest()).rejects.toThrow(LibraryError);
+    await expect(loadDeckManifest()).rejects.toThrow(
+      /bibliothèque officielle hors-ligne/i,
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('Not found', { status: 404 })),
+    );
+    await expect(loadDeckManifest()).rejects.toThrow(/HTTP 404/);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('Server error', { status: 500 })),
+    );
+    await expect(loadDeckManifest()).rejects.toThrow(/HTTP 500/);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ schemaVersion: 1, decks: 'bad' }), {
+          status: 200,
+        }),
+      ),
+    );
+    await expect(loadDeckManifest()).rejects.toThrow(/format invalide/i);
   });
 
-  it('loadDeckManifest ignore un cache corrompu et lève LibraryError si hors-ligne', async () => {
+  it('loadDeckManifest ignore un cache corrompu et conserve le message LibraryError HTTP sans cache', async () => {
     localStorage.setItem(
       LIBRARY_CACHE_KEY,
       JSON.stringify({ manifest: { bad: true }, cachedAt: '2026-12-21' }),
@@ -229,7 +253,7 @@ describe('Client Bibliothèque (src/lib/deckLibrary.ts)', () => {
       vi.fn().mockResolvedValue(new Response('Not found', { status: 404 })),
     );
 
-    await expect(loadDeckManifest()).rejects.toThrow(LibraryError);
+    await expect(loadDeckManifest()).rejects.toThrow(/HTTP 404/);
   });
 
   it('fetchOfficialDeck rejette les chemins dangereux sans appeler fetch', async () => {

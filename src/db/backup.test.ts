@@ -16,6 +16,7 @@ import type {
 import {
   BackupError,
   applyDeckMerge,
+  buildFullBackupSnapshot,
   exportFullBackup,
   exportSelectiveDeck,
   restoreFullBackup,
@@ -328,15 +329,25 @@ describe('src/db/backup', () => {
       frontMediaIds: ['m-shared'],
     });
 
+    const existingPersonalUpdate: Card = makeCard({
+      id: 'c-personal-update',
+      chapterId: 'ch1',
+      seenInClass: false,
+      front: 'Ancienne carte perso',
+      back: 'Ancien verso perso',
+    });
+
     await db.cards.bulkPut([
       existingOfficial,
       existingModifiedConflict,
       existingTakeIncomingConflict,
       existingSharedKeeper,
+      existingPersonalUpdate,
     ]);
 
     const existingProgress = makeProgress('c-official-update');
-    await db.cardProgress.put(existingProgress);
+    const existingTakeProgress = makeProgress('c-conflict-take');
+    await db.cardProgress.bulkPut([existingProgress, existingTakeProgress]);
 
     const existingSheet: StudySheet = {
       id: 'sheet-1',
@@ -407,6 +418,19 @@ describe('src/db/backup', () => {
             back: 'Réponse',
           },
         },
+        {
+          id: 'c-personal-update',
+          sourceChapterId: 'ch1',
+          payload: {
+            chapterId: 'ch1',
+            subchapterId: null,
+            type: 'flashcard',
+            seenInClass: true,
+            tags: [],
+            front: 'Carte perso mise à jour',
+            back: 'Verso perso mis à jour',
+          },
+        },
       ],
       studySheets: [
         {
@@ -438,6 +462,7 @@ describe('src/db/backup', () => {
       conflictResolutions: {
         'c-conflict-keep': 'keep_local',
         'c-conflict-take': 'use_incoming',
+        'c-personal-update': 'use_incoming',
       },
       sheetConflictResolutions: {
         'ch1::': 'use_incoming',
@@ -450,7 +475,7 @@ describe('src/db/backup', () => {
     expect(userResult).toEqual({
       nodesCreated: 0,
       cardsCreated: 1,
-      cardsUpdated: 2,
+      cardsUpdated: 3,
       cardsSkipped: 1,
       sheetsCreated: 0,
       sheetsUpdated: 1,
@@ -464,17 +489,27 @@ describe('src/db/backup', () => {
     expect(createdCard?.locallyModified).toBeUndefined();
     expect(await db.installedDecks.count()).toBe(0);
 
-    // Cartes mises à jour : seenInClass & createdAt & cardProgress préservés, locallyModified=false
+    // Carte personnelle mise à jour par un paquet non officiel : pas de locallyModified
+    const updatedPersonal = await db.cards.get('c-personal-update');
+    expect(updatedPersonal?.front).toBe('Carte perso mise à jour');
+    expect(updatedPersonal?.seenInClass).toBe(false);
+    expect(updatedPersonal && 'locallyModified' in updatedPersonal).toBe(false);
+
+    // Règle FR-1 : une carte officielle écrasée par un import NON officiel passe à locallyModified=true
     const updatedOfficial = await db.cards.get('c-official-update');
     expect(updatedOfficial?.front).toBe('Nouveau recto officiel');
     expect(updatedOfficial?.seenInClass).toBe(false);
     expect(updatedOfficial?.createdAt).toBe('2026-01-01T00:00:00.000Z');
-    expect(updatedOfficial?.locallyModified).toBe(false);
+    expect(updatedOfficial?.isOfficial).toBe(true);
+    expect(updatedOfficial?.sourceDeckId).toBe('bio-deck');
+    expect(updatedOfficial?.locallyModified).toBe(true);
 
     const updatedConflict = await db.cards.get('c-conflict-take');
     expect(updatedConflict?.front).toBe('Version distante acceptée');
     expect(updatedConflict?.seenInClass).toBe(false);
-    expect(updatedConflict?.locallyModified).toBe(false);
+    expect(updatedConflict?.isOfficial).toBe(true);
+    expect(updatedConflict?.sourceDeckId).toBe('bio-deck');
+    expect(updatedConflict?.locallyModified).toBe(true);
 
     const keptConflict = await db.cards.get('c-conflict-keep');
     expect(keptConflict?.front).toBe('Ma version locale');
@@ -482,6 +517,9 @@ describe('src/db/backup', () => {
 
     expect(await db.cardProgress.get('c-official-update')).toEqual(
       existingProgress,
+    );
+    expect(await db.cardProgress.get('c-conflict-take')).toEqual(
+      existingTakeProgress,
     );
 
     // Médias : nouveau inséré, rejeté non inséré, orphelins nettoyés, partagé conservé
@@ -496,7 +534,7 @@ describe('src/db/backup', () => {
       1,
     );
 
-    // Deuxième test : import officiel (markAsOfficial=true)
+    // Deuxième test : import officiel (markAsOfficial=true) avec mise à jour d'une carte localement modifiée
     const officialBundle: NormalizedImportBundle = {
       sourceKind: 'deck',
       hierarchyNodes: [],
@@ -513,12 +551,38 @@ describe('src/db/backup', () => {
             clozeText: 'ATP = {{énergie}}',
           },
         },
+        {
+          id: 'c-conflict-take',
+          sourceChapterId: 'ch1',
+          payload: {
+            chapterId: 'ch1',
+            subchapterId: null,
+            type: 'flashcard',
+            seenInClass: true,
+            tags: [],
+            front: 'Version officielle v1.2',
+            back: 'Réponse officielle v1.2',
+          },
+        },
+        {
+          id: 'c-conflict-keep',
+          sourceChapterId: 'ch1',
+          payload: {
+            chapterId: 'ch1',
+            subchapterId: null,
+            type: 'flashcard',
+            seenInClass: true,
+            tags: [],
+            front: 'Version officielle v1.2 keep->update',
+            back: 'Réponse v1.2',
+          },
+        },
       ],
       studySheets: [],
       media: [],
       warnings: [],
     };
-    const officialPlan = planDeckMerge({
+    const officialAskPlan = planDeckMerge({
       bundle: officialBundle,
       existingNodes: await db.hierarchyNodes.toArray(),
       existingCards: await db.cards.toArray(),
@@ -526,8 +590,17 @@ describe('src/db/backup', () => {
       strategy: 'ask',
       nowIsoStr: NOW,
     });
+    // Grâce à FR-1, c-conflict-take reste en conflit en mode 'ask' après un import non officiel
+    expect(officialAskPlan.conflicts.map((c) => c.cardId)).toEqual([
+      'c-conflict-take',
+      'c-conflict-keep',
+    ]);
     await applyDeckMerge({
-      plan: officialPlan,
+      plan: officialAskPlan,
+      conflictResolutions: {
+        'c-conflict-take': 'use_incoming',
+        'c-conflict-keep': 'keep_local',
+      },
       markAsOfficial: true,
       sourceDeckId: 'bio-deck',
       deckVersion: 'v1.2',
@@ -537,8 +610,34 @@ describe('src/db/backup', () => {
     expect(officialCreated?.isOfficial).toBe(true);
     expect(officialCreated?.sourceDeckId).toBe('bio-deck');
     expect(officialCreated?.locallyModified).toBe(false);
+
+    // Import officiel accepté via use_incoming -> réinitialise locallyModified à false
+    const officialResetViaAsk = await db.cards.get('c-conflict-take');
+    expect(officialResetViaAsk?.front).toBe('Version officielle v1.2');
+    expect(officialResetViaAsk?.locallyModified).toBe(false);
+    expect(officialResetViaAsk?.seenInClass).toBe(false);
+
+    // Import officiel en stratégie 'update' -> réinitialise aussi locallyModified à false
+    const officialForcePlan = planDeckMerge({
+      bundle: officialBundle,
+      existingNodes: await db.hierarchyNodes.toArray(),
+      existingCards: await db.cards.toArray(),
+      existingSheets: await db.studySheets.toArray(),
+      strategy: 'update',
+      nowIsoStr: NOW,
+    });
+    await applyDeckMerge({
+      plan: officialForcePlan,
+      markAsOfficial: true,
+      sourceDeckId: 'bio-deck',
+      deckVersion: 'v1.3',
+    });
+    const officialResetViaUpdate = await db.cards.get('c-conflict-keep');
+    expect(officialResetViaUpdate?.front).toBe('Version officielle v1.2 keep->update');
+    expect(officialResetViaUpdate?.locallyModified).toBe(false);
+
     const installed = await db.installedDecks.get('bio-deck');
-    expect(installed?.version).toBe('v1.2');
+    expect(installed?.version).toBe('v1.3');
     expect((await db.appSettings.get('settings'))?.cardsCreatedSinceBackup).toBe(
       2,
     );
@@ -585,6 +684,16 @@ describe('src/db/backup', () => {
     await db.dailyActivity.put(extraActivity);
     await db.installedDecks.put(extraDeck);
     await db.appSettings.put(initialSettings);
+
+    // buildFullBackupSnapshot ne doit pas muter Dexie avant la confirmation du téléchargement
+    const snapshotOnly = await buildFullBackupSnapshot();
+    expect(snapshotOnly.data.appSettings[0].cardsCreatedSinceBackup).toBe(0);
+    expect(snapshotOnly.data.appSettings[0].lastBackupDate).toBe(
+      snapshotOnly.exportedAt,
+    );
+    const settingsBeforeCommit = await db.appSettings.get('settings');
+    expect(settingsBeforeCommit?.cardsCreatedSinceBackup).toBe(42);
+    expect(settingsBeforeCommit?.lastBackupDate).toBeNull();
 
     const backup = await exportFullBackup();
     expect(backup.kind).toBe('reviso-backup');

@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Download, ShieldAlert } from 'lucide-react';
-import { exportFullBackup } from '../../db/backup';
+import {
+  buildFullBackupSnapshot,
+  markFullBackupCompleted,
+} from '../../db/backup';
 import { db } from '../../db/database';
 import { DEFAULT_SETTINGS } from '../../db/settings';
 import { getBackupReminderStatus } from '../../engine/backupReminder';
@@ -71,9 +74,10 @@ export function BackupReminderBanner() {
     setExporting(true);
     setError(null);
     try {
-      const backup = await exportFullBackup();
+      const backup = await buildFullBackupSnapshot();
       const filename = `reviso-backup-${toLocalDateKey(new Date())}.reviso-backup.json`;
       downloadJsonFile(filename, backup);
+      await markFullBackupCompleted(backup.exportedAt);
     } catch (err) {
       const detail =
         err instanceof Error

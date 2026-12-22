@@ -295,6 +295,29 @@ describe('parseDeckOrAiJson', () => {
     expect(parsed.errors[0]).toContain('1');
     expect(parsed.errors[0]).toContain('exactement une réponse correcte');
   });
+
+  test('conserve le chemin exact des erreurs Zod imbriquées dans { cards: [...] } au lieu d’une erreur générique d’union', () => {
+    const parsed = parseDeckOrAiJson(
+      JSON.stringify({
+        cards: [
+          {
+            type: 'qcm',
+            front: 'Question QCM',
+            options: [
+              { text: 'Prop A', isCorrect: true },
+              { text: 'Prop B', isCorrect: 'oui' },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.errors[0]).toContain('cards');
+    expect(parsed.errors[0]).toContain('isCorrect');
+    expect(parsed.errors[0]).toContain('cards.0.options.1.isCorrect');
+  });
 });
 
 describe('revisoFullBackupSchema & deckManifestSchema', () => {
