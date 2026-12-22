@@ -1,10 +1,20 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { renderApp } from '../test/renderApp';
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
 describe('CreateSharePage', () => {
-  test('affiche les 5 sous-onglets avec Éditeur rapide actif par défaut et placeholders Phase 5', async () => {
+  test('affiche les 5 sous-onglets avec Éditeur rapide actif par défaut et permet de naviguer vers chaque section', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new TypeError('Offline in test')),
+    );
+
     const user = userEvent.setup();
     renderApp('/creer');
 
@@ -22,10 +32,32 @@ describe('CreateSharePage', () => {
 
     await screen.findByText(/aucun chapitre/i);
 
-    for (const tab of [tabAi, tabCsv, tabExport, tabLibrary]) {
-      await user.click(tab);
-      expect(tab).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByText(/disponible en phase 5/i)).toBeInTheDocument();
-    }
+    await user.click(tabAi);
+    expect(tabAi).toHaveAttribute('aria-selected', 'true');
+    expect(
+      await screen.findByRole('heading', { name: /prompt ia reviso/i }),
+    ).toBeInTheDocument();
+
+    await user.click(tabCsv);
+    expect(tabCsv).toHaveAttribute('aria-selected', 'true');
+    expect(
+      await screen.findByRole('heading', { name: /import tableur/i }),
+    ).toBeInTheDocument();
+
+    await user.click(tabExport);
+    expect(tabExport).toHaveAttribute('aria-selected', 'true');
+    expect(
+      await screen.findByRole('heading', { name: /exporter un paquet/i }),
+    ).toBeInTheDocument();
+
+    await user.click(tabLibrary);
+    expect(tabLibrary).toHaveAttribute('aria-selected', 'true');
+    expect(
+      await screen.findByRole('heading', { name: /bibliothèque officielle/i }),
+    ).toBeInTheDocument();
+
+    await user.click(tabQuick);
+    expect(tabQuick).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText(/aucun chapitre/i)).toBeInTheDocument();
   });
 });

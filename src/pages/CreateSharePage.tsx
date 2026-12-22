@@ -1,5 +1,11 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
+import { useSearchParams } from 'react-router';
 import { CardEditor } from '../components/editor/CardEditor';
+import { AiJsonImportTab } from '../components/importExport/AiJsonImportTab';
+import { CsvImportTab } from '../components/importExport/CsvImportTab';
+import { ExportDeckTab } from '../components/importExport/ExportDeckTab';
+import { LibraryTab } from '../components/importExport/LibraryTab';
+import { useNodeIndex } from '../hooks/useNodeIndex';
 
 type CreateShareTabId = 'quick' | 'ai' | 'csv' | 'export' | 'library';
 
@@ -16,9 +22,35 @@ const TABS: TabDefinition[] = [
   { id: 'library', label: 'Bibliothèque' },
 ];
 
+function parseCreateShareTab(raw: string | null): CreateShareTabId {
+  if (
+    raw === 'quick' ||
+    raw === 'ai' ||
+    raw === 'csv' ||
+    raw === 'export' ||
+    raw === 'library'
+  ) {
+    return raw;
+  }
+  return 'quick';
+}
+
 export function CreateSharePage() {
   const tabsPrefix = useId();
-  const [activeTab, setActiveTab] = useState<CreateShareTabId>('quick');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const index = useNodeIndex();
+
+  const activeTab = parseCreateShareTab(searchParams.get('tab'));
+
+  const handleSelectTab = (tabId: CreateShareTabId) => {
+    const next = new URLSearchParams(searchParams);
+    if (tabId === 'quick') {
+      next.delete('tab');
+    } else {
+      next.set('tab', tabId);
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   return (
     <section className="space-y-6">
@@ -41,7 +73,7 @@ export function CreateSharePage() {
               role="tab"
               aria-selected={isActive}
               aria-controls={`${tabsPrefix}-panel-${tab.id}`}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSelectTab(tab.id)}
               className={`-mb-px border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
                 isActive
                   ? 'border-neutral-900 text-neutral-900 dark:border-neutral-100 dark:text-neutral-100'
@@ -54,29 +86,40 @@ export function CreateSharePage() {
         })}
       </div>
 
-      {activeTab === 'quick' ? (
-        <div
-          id={`${tabsPrefix}-panel-quick`}
-          role="tabpanel"
-          aria-labelledby={`${tabsPrefix}-tab-quick`}
-        >
+      <div
+        id={`${tabsPrefix}-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`${tabsPrefix}-tab-${activeTab}`}
+      >
+        {activeTab === 'quick' && (
           <CardEditor mode="create" showSaveAndContinue />
-        </div>
-      ) : (
-        <div
-          id={`${tabsPrefix}-panel-${activeTab}`}
-          role="tabpanel"
-          aria-labelledby={`${tabsPrefix}-tab-${activeTab}`}
-          className="rounded-2xl border border-dashed border-neutral-300 bg-neutral-50/70 p-8 text-center dark:border-neutral-700 dark:bg-neutral-900/50"
-        >
-          <p className="text-sm font-medium text-neutral-700 dark:text-neutral-200">
-            {TABS.find((t) => t.id === activeTab)?.label}
-          </p>
-          <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-            Disponible en Phase 5
-          </p>
-        </div>
-      )}
+        )}
+        {activeTab === 'ai' &&
+          (index ? (
+            <AiJsonImportTab index={index} />
+          ) : (
+            <p className="py-6 text-sm text-neutral-500 dark:text-neutral-400">
+              Chargement…
+            </p>
+          ))}
+        {activeTab === 'csv' &&
+          (index ? (
+            <CsvImportTab index={index} />
+          ) : (
+            <p className="py-6 text-sm text-neutral-500 dark:text-neutral-400">
+              Chargement…
+            </p>
+          ))}
+        {activeTab === 'export' &&
+          (index ? (
+            <ExportDeckTab index={index} />
+          ) : (
+            <p className="py-6 text-sm text-neutral-500 dark:text-neutral-400">
+              Chargement…
+            </p>
+          ))}
+        {activeTab === 'library' && <LibraryTab />}
+      </div>
     </section>
   );
 }
