@@ -19,7 +19,7 @@ describe('Modal', () => {
       </Modal>,
     );
     const dialog = screen.getByRole('dialog', { name: 'Taille' });
-    expect(dialog).toHaveClass('max-w-md', 'max-h-[90vh]', 'flex', 'flex-col');
+    expect(dialog).toHaveClass('max-w-md', 'max-h-[90dvh]', 'flex', 'flex-col');
 
     rerender(
       <Modal open size="lg" onClose={() => {}} title="Taille">

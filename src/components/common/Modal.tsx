@@ -162,7 +162,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`flex max-h-[90vh] w-full flex-col rounded-2xl border border-neutral-200 bg-white p-5 text-neutral-900 shadow-xl outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 ${SIZE_CLASSES[size]} ${className}`}
+        className={`flex max-h-[90dvh] w-full flex-col rounded-2xl border border-neutral-200 bg-white p-5 text-neutral-900 shadow-xl outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 ${SIZE_CLASSES[size]} ${className}`}
       >
         <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
           <h2 id={titleId} className="text-base font-semibold tracking-tight">

@@ -167,7 +167,7 @@ export function ProgramPage() {
           />
         ) : (
           <div className="grid grid-cols-[320px_minmax(0,1fr)] items-start gap-6">
-            <aside className="sticky top-6 max-h-[calc(100vh-8rem)] overflow-y-auto rounded-xl border border-neutral-200/80 bg-neutral-50/40 p-2 dark:border-neutral-800 dark:bg-neutral-900/30">
+            <aside className="sticky top-6 max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-xl border border-neutral-200/80 bg-neutral-50/40 p-2 dark:border-neutral-800 dark:bg-neutral-900/30">
               <ProgramTree
                 index={index}
                 selectedId={nodeId}
