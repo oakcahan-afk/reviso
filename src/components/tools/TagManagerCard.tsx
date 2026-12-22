@@ -16,7 +16,7 @@ export function TagManagerCard() {
   const [editingTag, setEditingTag] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<TagSummary | null>(null);
@@ -26,14 +26,14 @@ export function TagManagerCard() {
   const startEditing = (tag: string) => {
     setEditingTag(tag);
     setDraftName(tag);
-    setError(null);
+    setRenameError(null);
     setStatusMessage(null);
   };
 
   const cancelEditing = () => {
     setEditingTag(null);
     setDraftName('');
-    setError(null);
+    setRenameError(null);
   };
 
   const trimmedDraft = draftName.trim();
@@ -53,7 +53,7 @@ export function TagManagerCard() {
     if (!editingTag || saving) return;
 
     setSaving(true);
-    setError(null);
+    setRenameError(null);
     setStatusMessage(null);
     try {
       const result = await renameOrMergeTag(editingTag, draftName);
@@ -77,7 +77,7 @@ export function TagManagerCard() {
     } catch (err) {
       const detail =
         err instanceof Error ? err.message : 'Impossible de renommer ce tag.';
-      setError(detail);
+      setRenameError(detail);
     } finally {
       setSaving(false);
     }
@@ -87,7 +87,7 @@ export function TagManagerCard() {
     if (!deleteTarget || deleting) return;
     setDeleting(true);
     setDeleteError(null);
-    setError(null);
+    setRenameError(null);
     setStatusMessage(null);
     try {
       const count = await deleteTagGlobally(deleteTarget.tag);
@@ -171,7 +171,7 @@ export function TagManagerCard() {
                         value={draftName}
                         onChange={(event) => {
                           setDraftName(event.target.value);
-                          if (error) setError(null);
+                          if (renameError) setRenameError(null);
                         }}
                         className="w-44 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-neutral-900 focus:border-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-400/40 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
                       />
@@ -194,6 +194,14 @@ export function TagManagerCard() {
                     {mergeMatch && (
                       <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
                         Fusionnera avec le tag existant « {mergeMatch.tag} ».
+                      </p>
+                    )}
+                    {renameError && (
+                      <p
+                        role="alert"
+                        className="text-xs font-medium text-red-600 dark:text-red-400"
+                      >
+                        {renameError}
                       </p>
                     )}
                   </form>
@@ -224,15 +232,6 @@ export function TagManagerCard() {
             );
           })}
         </ul>
-      )}
-
-      {error && (
-        <p
-          role="alert"
-          className="text-xs font-medium text-red-600 dark:text-red-400"
-        >
-          {error}
-        </p>
       )}
 
       {statusMessage && (

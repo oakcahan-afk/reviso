@@ -12,7 +12,7 @@ import { db } from '../../db/database';
 import { planDeckMerge, type ConflictResolution, type DeckMergePlan } from '../../engine/deckMerge';
 import {
   compareVersions,
-  parseDeckOrAiJson,
+  normalizeDeckPackage,
   type DeckManifestEntry,
 } from '../../engine/deckSchema';
 import {
@@ -141,7 +141,7 @@ export function LibraryTab() {
 
     try {
       const pkg = await fetchOfficialDeck(entry.file);
-      const parsed = parseDeckOrAiJson(JSON.stringify(pkg));
+      const parsed = normalizeDeckPackage(pkg);
       if (!parsed.ok) {
         setActionError(parsed.errors[0] ?? 'Paquet officiel invalide.');
         return;
@@ -253,6 +253,23 @@ export function LibraryTab() {
         </div>
       )}
 
+      {loadError && loaded && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/80 p-3.5 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
+        >
+          <p>{loadError}</p>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void handleRefresh()}
+            className="rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-800 transition-colors hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:bg-neutral-900 dark:text-red-200 dark:hover:bg-red-950/50"
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
+
       {loading && !loaded ? (
         <div className="rounded-2xl border border-neutral-200 bg-white p-8 text-center text-sm text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400">
           Chargement du catalogue officiel…
@@ -347,37 +364,46 @@ export function LibraryTab() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  {!installed && (
-                    <button
-                      type="button"
-                      disabled={Boolean(busyDeckId) || submittingConflict}
-                      onClick={() => void handleInstallOrUpdate(entry)}
-                      className="rounded-xl bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
-                    >
-                      {isBusy ? 'Installation…' : 'Installer'}
-                    </button>
-                  )}
+                  {installedDecks === undefined ? (
+                    <span
+                      aria-hidden="true"
+                      className="h-9 w-24 animate-pulse rounded-xl bg-neutral-100 dark:bg-neutral-800"
+                    />
+                  ) : (
+                    <>
+                      {!installed && (
+                        <button
+                          type="button"
+                          disabled={Boolean(busyDeckId) || submittingConflict}
+                          onClick={() => void handleInstallOrUpdate(entry)}
+                          className="rounded-xl bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                        >
+                          {isBusy ? 'Installation…' : 'Installer'}
+                        </button>
+                      )}
 
-                  {hasUpdate && (
-                    <button
-                      type="button"
-                      disabled={Boolean(busyDeckId) || submittingConflict}
-                      onClick={() => void handleInstallOrUpdate(entry)}
-                      className="rounded-xl bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
-                    >
-                      {isBusy ? 'Mise à jour…' : 'Mettre à jour'}
-                    </button>
-                  )}
+                      {hasUpdate && (
+                        <button
+                          type="button"
+                          disabled={Boolean(busyDeckId) || submittingConflict}
+                          onClick={() => void handleInstallOrUpdate(entry)}
+                          className="rounded-xl bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                        >
+                          {isBusy ? 'Mise à jour…' : 'Mettre à jour'}
+                        </button>
+                      )}
 
-                  {isUpToDate && (
-                    <button
-                      type="button"
-                      disabled={Boolean(busyDeckId) || submittingConflict}
-                      onClick={() => void handleInstallOrUpdate(entry)}
-                      className="rounded-xl border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                    >
-                      {isBusy ? 'Réinstallation…' : 'Réinstaller'}
-                    </button>
+                      {isUpToDate && (
+                        <button
+                          type="button"
+                          disabled={Boolean(busyDeckId) || submittingConflict}
+                          onClick={() => void handleInstallOrUpdate(entry)}
+                          className="rounded-xl border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                        >
+                          {isBusy ? 'Réinstallation…' : 'Réinstaller'}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </article>

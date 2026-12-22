@@ -4,6 +4,7 @@ import {
   deckManifestSchema,
   generateAiPrompt,
   mediaItemSchema,
+  normalizeDeckPackage,
   parseDeckOrAiJson,
   revisoDeckPackageSchema,
   revisoFullBackupSchema,
@@ -317,6 +318,84 @@ describe('parseDeckOrAiJson', () => {
     expect(parsed.errors[0]).toContain('cards');
     expect(parsed.errors[0]).toContain('isCorrect');
     expect(parsed.errors[0]).toContain('cards.0.options.1.isCorrect');
+  });
+});
+
+describe('normalizeDeckPackage', () => {
+  test('normalise directement un RevisoDeckPackage valide sans sérialisation JSON et rejette une carte invalide', () => {
+    const validPkg: RevisoDeckPackage = {
+      kind: 'reviso-deck',
+      schemaVersion: 1,
+      exportedAt: '2026-12-22T09:00:00.000Z',
+      meta: {
+        deckId: 'deck-direct',
+        title: 'Paquet direct',
+        version: '1.0',
+      },
+      hierarchyNodes: [
+        {
+          id: 'ch-1',
+          parentId: null,
+          type: 'chapter',
+          name: 'Chapitre 1',
+          order: 0,
+          seenInClass: true,
+          createdAt: '2026-12-22T09:00:00.000Z',
+          updatedAt: '2026-12-22T09:00:00.000Z',
+        },
+      ],
+      cards: [
+        {
+          id: 'c-1',
+          chapterId: 'ch-1',
+          subchapterId: null,
+          type: 'flashcard',
+          seenInClass: true,
+          tags: ['Cours', 'Points faibles'],
+          front: 'Question directe',
+          back: 'Réponse directe',
+          createdAt: '2026-12-22T09:00:00.000Z',
+          updatedAt: '2026-12-22T09:00:00.000Z',
+        },
+      ],
+    };
+
+    const okResult = normalizeDeckPackage(validPkg);
+    expect(okResult.ok).toBe(true);
+    if (okResult.ok) {
+      expect(okResult.bundle.sourceKind).toBe('deck');
+      expect(okResult.bundle.meta?.deckId).toBe('deck-direct');
+      expect(okResult.bundle.cards).toHaveLength(1);
+      expect(okResult.bundle.cards[0].payload.tags).toEqual(['Cours']);
+      expect(okResult.bundle.warnings[0]).toContain('Points faibles');
+    }
+
+    const invalidPkg: RevisoDeckPackage = {
+      ...validPkg,
+      cards: [
+        {
+          id: 'c-bad-qcs',
+          chapterId: 'ch-1',
+          subchapterId: null,
+          type: 'qcs',
+          seenInClass: true,
+          tags: [],
+          front: 'QCS invalide',
+          options: [
+            { id: 'A', text: 'Rep A', isCorrect: true },
+            { id: 'B', text: 'Rep B', isCorrect: true },
+          ],
+          createdAt: '2026-12-22T09:00:00.000Z',
+          updatedAt: '2026-12-22T09:00:00.000Z',
+        },
+      ],
+    };
+
+    const errResult = normalizeDeckPackage(invalidPkg);
+    expect(errResult.ok).toBe(false);
+    if (!errResult.ok) {
+      expect(errResult.errors[0]).toContain('exactement une réponse correcte');
+    }
   });
 });
 

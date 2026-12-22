@@ -654,4 +654,72 @@ describe('CreateSharePage Phase 5 — CSV, Export sélectif & Bibliothèque', ()
       await screen.findByText('Chimie organique — Bases'),
     ).toBeInTheDocument();
   });
+
+  test('Review Focus #5 : Onglet Bibliothèque affiche l’alerte loadError lors d’un rafraîchissement manuel échoué même si un manifeste était déjà chargé, et attend installedDecks avant d’afficher Installer', async () => {
+    const user = userEvent.setup();
+    const manifestV1 = makeManifest('1.0', 2);
+
+    await db.installedDecks.put({
+      deckId: 'chimie-organique-bases',
+      version: '1.0',
+      installedAt: NOW,
+    });
+
+    let resolveInstalledQuery!: (
+      value: Array<{ deckId: string; version: string; installedAt: string }>,
+    ) => void;
+    const installedPending = new Promise<
+      Array<{ deckId: string; version: string; installedAt: string }>
+    >((resolve) => {
+      resolveInstalledQuery = resolve;
+    });
+    const installedSpy = vi
+      .spyOn(db.installedDecks, 'toArray')
+      .mockImplementationOnce(() => installedPending as never);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(manifestV1), { status: 200 }),
+      )
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderApp('/creer?tab=library');
+
+    expect(
+      await screen.findByText('Chimie organique — Bases'),
+    ).toBeInTheDocument();
+
+    // Tant que installedDecks est undefined, le bouton "Installer" ne doit pas flasher
+    expect(
+      screen.queryByRole('button', { name: /^installer$/i }),
+    ).not.toBeInTheDocument();
+
+    resolveInstalledQuery([
+      {
+        deckId: 'chimie-organique-bases',
+        version: '1.0',
+        installedAt: NOW,
+      },
+    ]);
+    installedSpy.mockRestore();
+
+    expect(
+      await screen.findByRole('button', { name: /réinstaller/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^installer$/i }),
+    ).not.toBeInTheDocument();
+
+    // Supprimer le cache localStorage pour que le rafraîchissement manuel échoue franchement
+    localStorage.removeItem(LIBRARY_CACHE_KEY);
+
+    await user.click(screen.getByRole('button', { name: /actualiser/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /impossible de charger la bibliothèque officielle/i,
+    );
+    expect(screen.getByText('Chimie organique — Bases')).toBeInTheDocument();
+  });
 });

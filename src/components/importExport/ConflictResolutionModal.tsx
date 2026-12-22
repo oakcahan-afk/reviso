@@ -340,46 +340,44 @@ function ConflictResolutionBody({
                 key={conflict.cardId}
                 className="space-y-3 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <legend className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                    Carte #{index + 1} · {CARD_TYPE_LABEL[conflict.existing.type]}
-                  </legend>
-                  <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-neutral-800 dark:text-neutral-200">
-                      <input
-                        type="radio"
-                        name={radioName}
-                        value="keep_local"
-                        checked={choice === 'keep_local'}
-                        disabled={submitting}
-                        onChange={() =>
-                          setCardChoices((prev) => ({
-                            ...prev,
-                            [conflict.cardId]: 'keep_local',
-                          }))
-                        }
-                        className="accent-neutral-900 dark:accent-neutral-100"
-                      />
-                      Garder ma version
-                    </label>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-neutral-800 dark:text-neutral-200">
-                      <input
-                        type="radio"
-                        name={radioName}
-                        value="use_incoming"
-                        checked={choice === 'use_incoming'}
-                        disabled={submitting}
-                        onChange={() =>
-                          setCardChoices((prev) => ({
-                            ...prev,
-                            [conflict.cardId]: 'use_incoming',
-                          }))
-                        }
-                        className="accent-neutral-900 dark:accent-neutral-100"
-                      />
-                      Remplacer par la nouvelle
-                    </label>
-                  </div>
+                <legend className="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                  Carte #{index + 1} · {CARD_TYPE_LABEL[conflict.existing.type]}
+                </legend>
+                <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-neutral-800 dark:text-neutral-200">
+                    <input
+                      type="radio"
+                      name={radioName}
+                      value="keep_local"
+                      checked={choice === 'keep_local'}
+                      disabled={submitting}
+                      onChange={() =>
+                        setCardChoices((prev) => ({
+                          ...prev,
+                          [conflict.cardId]: 'keep_local',
+                        }))
+                      }
+                      className="accent-neutral-900 dark:accent-neutral-100"
+                    />
+                    Garder ma version
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-neutral-800 dark:text-neutral-200">
+                    <input
+                      type="radio"
+                      name={radioName}
+                      value="use_incoming"
+                      checked={choice === 'use_incoming'}
+                      disabled={submitting}
+                      onChange={() =>
+                        setCardChoices((prev) => ({
+                          ...prev,
+                          [conflict.cardId]: 'use_incoming',
+                        }))
+                      }
+                      className="accent-neutral-900 dark:accent-neutral-100"
+                    />
+                    Remplacer par la nouvelle
+                  </label>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -414,46 +412,44 @@ function ConflictResolutionBody({
                 key={conflict.key}
                 className="space-y-3 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <legend className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                    Fiche #{index + 1}
-                  </legend>
-                  <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-neutral-800 dark:text-neutral-200">
-                      <input
-                        type="radio"
-                        name={radioName}
-                        value="keep_local"
-                        checked={choice === 'keep_local'}
-                        disabled={submitting}
-                        onChange={() =>
-                          setSheetChoices((prev) => ({
-                            ...prev,
-                            [conflict.key]: 'keep_local',
-                          }))
-                        }
-                        className="accent-neutral-900 dark:accent-neutral-100"
-                      />
-                      Garder ma fiche
-                    </label>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-neutral-800 dark:text-neutral-200">
-                      <input
-                        type="radio"
-                        name={radioName}
-                        value="use_incoming"
-                        checked={choice === 'use_incoming'}
-                        disabled={submitting}
-                        onChange={() =>
-                          setSheetChoices((prev) => ({
-                            ...prev,
-                            [conflict.key]: 'use_incoming',
-                          }))
-                        }
-                        className="accent-neutral-900 dark:accent-neutral-100"
-                      />
-                      Remplacer par la nouvelle
-                    </label>
-                  </div>
+                <legend className="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                  Fiche #{index + 1}
+                </legend>
+                <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-neutral-800 dark:text-neutral-200">
+                    <input
+                      type="radio"
+                      name={radioName}
+                      value="keep_local"
+                      checked={choice === 'keep_local'}
+                      disabled={submitting}
+                      onChange={() =>
+                        setSheetChoices((prev) => ({
+                          ...prev,
+                          [conflict.key]: 'keep_local',
+                        }))
+                      }
+                      className="accent-neutral-900 dark:accent-neutral-100"
+                    />
+                    Garder ma fiche
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-neutral-800 dark:text-neutral-200">
+                    <input
+                      type="radio"
+                      name={radioName}
+                      value="use_incoming"
+                      checked={choice === 'use_incoming'}
+                      disabled={submitting}
+                      onChange={() =>
+                        setSheetChoices((prev) => ({
+                          ...prev,
+                          [conflict.key]: 'use_incoming',
+                        }))
+                      }
+                      className="accent-neutral-900 dark:accent-neutral-100"
+                    />
+                    Remplacer par la nouvelle
+                  </label>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

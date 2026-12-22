@@ -6,6 +6,7 @@ import { db } from '../db/database';
 import { createNode } from '../db/hierarchy';
 import { getSettings, updateSettings } from '../db/settings';
 import { toLocalDateKey } from '../engine/fsrs';
+import * as backupLib from '../db/backup';
 import * as downloadLib from '../lib/download';
 import { renderApp } from '../test/renderApp';
 import type { RevisoDeckPackage, RevisoFullBackup } from '../engine/deckSchema';
@@ -406,17 +407,19 @@ describe('Phase 5 — Rappels de sauvegarde, Sauvegarde complète & Stockage, Ge
     expect(within(section).queryByText('Points faibles')).not.toBeInTheDocument();
     expect(within(section).getAllByText('2 cartes')).toHaveLength(3);
 
-    // Tentative de renommage vers "Points faibles" bloquée
+    // Tentative de renommage vers "Points faibles" bloquée avec alerte dans le formulaire inline
     const anatRow = within(section).getByText('Anat').closest('li') as HTMLElement;
     await user.click(
       within(anatRow).getByRole('button', { name: /renommer/i }),
     );
     const renameInput = within(section).getByLabelText(/nouveau nom/i);
+    const renameForm = renameInput.closest('form') as HTMLFormElement;
+    expect(renameForm).not.toBeNull();
     await user.clear(renameInput);
     await user.type(renameInput, 'Points faibles');
-    await user.click(within(section).getByRole('button', { name: /valider/i }));
+    await user.click(within(renameForm).getByRole('button', { name: /valider/i }));
 
-    expect(await within(section).findByRole('alert')).toHaveTextContent(
+    expect(await within(renameForm).findByRole('alert')).toHaveTextContent(
       /points faibles/i,
     );
 
@@ -476,5 +479,64 @@ describe('Phase 5 — Rappels de sauvegarde, Sauvegarde complète & Stockage, Ge
     await waitFor(() => {
       expect(within(section).queryByText('Annale 2025')).not.toBeInTheDocument();
     });
+  });
+
+  test('BackupStorageCard : désactive l’input de restauration et applique opacity-50 pointer-events-none sur son label pendant exporting', async () => {
+    const user = userEvent.setup();
+    let resolveBackup!: (value: RevisoFullBackup) => void;
+    const pendingSnapshot = new Promise<RevisoFullBackup>((resolve) => {
+      resolveBackup = resolve;
+    });
+
+    vi.spyOn(backupLib, 'buildFullBackupSnapshot').mockReturnValue(
+      pendingSnapshot,
+    );
+    vi.spyOn(downloadLib, 'downloadJsonFile').mockImplementation(() => {});
+
+    renderApp('/outils?tab=settings');
+
+    const heading = await screen.findByRole('heading', {
+      name: /sauvegarde & stockage/i,
+    });
+    const section = heading.closest('section') as HTMLElement;
+
+    const exportBtn = within(section).getByRole('button', {
+      name: /exporter une sauvegarde complète/i,
+    });
+    const restoreInput = within(section).getByLabelText(
+      /restaurer une sauvegarde/i,
+    );
+    const restoreLabel = restoreInput.closest('label') as HTMLLabelElement;
+
+    expect(restoreInput).toBeEnabled();
+    expect(restoreLabel).not.toHaveClass('opacity-50', 'pointer-events-none');
+
+    await user.click(exportBtn);
+
+    expect(restoreInput).toBeDisabled();
+    expect(restoreLabel).toHaveClass('opacity-50', 'pointer-events-none');
+
+    resolveBackup({
+      kind: 'reviso-backup',
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        hierarchyNodes: [],
+        cards: [],
+        media: [],
+        cardProgress: [],
+        studySheets: [],
+        questions: [],
+        studySessions: [],
+        dailyActivity: [],
+        installedDecks: [],
+        appSettings: [],
+      },
+    });
+
+    await waitFor(() => {
+      expect(restoreInput).toBeEnabled();
+    });
+    expect(restoreLabel).not.toHaveClass('opacity-50', 'pointer-events-none');
   });
 });

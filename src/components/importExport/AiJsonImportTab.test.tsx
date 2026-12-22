@@ -540,4 +540,129 @@ describe('AiJsonImportTab & ConflictResolutionModal', () => {
     expect(screen.getByRole('button', { name: /^importer$/i })).toBeDisabled();
     expect(await db.cards.count()).toBe(0);
   });
+
+  test('accessibilité : le label d’upload .json expose focus-within:ring-2 et chaque <legend> de ConflictResolutionModal est enfant direct de son <fieldset>', async () => {
+    const user = userEvent.setup();
+    const { chapter, index } = await seedProgram();
+
+    await db.cards.put({
+      id: 'c-a11y',
+      chapterId: chapter.id,
+      subchapterId: null,
+      type: 'flashcard',
+      seenInClass: true,
+      tags: [],
+      front: 'Question locale',
+      back: 'Réponse locale',
+      locallyModified: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await db.studySheets.put({
+      id: 'sh-a11y',
+      chapterId: chapter.id,
+      subchapterId: null,
+      title: 'Fiche locale',
+      contentMarkdown: 'Contenu local',
+      mediaIds: [],
+      updatedAt: NOW,
+    });
+
+    render(<AiJsonImportTab index={index} />);
+
+    const fileInput = screen.getByLabelText(/charger un fichier \.json/i);
+    const uploadLabel = fileInput.closest('label');
+    expect(uploadLabel).not.toBeNull();
+    expect(uploadLabel).toHaveClass(
+      'focus-within:ring-2',
+      'focus-within:ring-neutral-400',
+    );
+
+    const pkg: RevisoDeckPackage = {
+      kind: 'reviso-deck',
+      schemaVersion: 1,
+      exportedAt: NOW,
+      hierarchyNodes: [
+        {
+          id: 'y',
+          parentId: null,
+          type: 'year',
+          name: 'PASS',
+          order: 0,
+          seenInClass: true,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        {
+          id: 's',
+          parentId: 'y',
+          type: 'semester',
+          name: 'S1',
+          order: 0,
+          seenInClass: true,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        {
+          id: 'subj',
+          parentId: 's',
+          type: 'subject',
+          name: 'Chimie',
+          order: 0,
+          seenInClass: true,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        {
+          id: 'ch',
+          parentId: 'subj',
+          type: 'chapter',
+          name: 'Acides et bases',
+          order: 0,
+          seenInClass: true,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      cards: [
+        {
+          id: 'c-a11y',
+          chapterId: 'ch',
+          subchapterId: null,
+          type: 'flashcard',
+          seenInClass: true,
+          tags: [],
+          front: 'Question importée',
+          back: 'Réponse importée',
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+      studySheets: [
+        {
+          id: 'sh-a11y',
+          chapterId: 'ch',
+          subchapterId: null,
+          title: 'Fiche importée',
+          contentMarkdown: 'Contenu importé',
+          mediaIds: [],
+          updatedAt: NOW,
+        },
+      ],
+    };
+
+    const textarea = screen.getByLabelText(/coller le json/i);
+    fireEvent.change(textarea, { target: { value: JSON.stringify(pkg) } });
+    await user.click(screen.getByRole('button', { name: /^analyser$/i }));
+    await user.click(screen.getByRole('button', { name: /^importer$/i }));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: /résolution des conflits/i,
+    });
+    const legends = Array.from(dialog.querySelectorAll('legend'));
+    expect(legends).toHaveLength(2);
+    for (const legend of legends) {
+      expect(legend.parentElement?.tagName).toBe('FIELDSET');
+    }
+  });
 });

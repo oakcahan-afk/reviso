@@ -603,6 +603,16 @@ function parseDeckPackage(parsed: unknown):
   };
 }
 
+/**
+ * Valide et normalise directement un paquet `RevisoDeckPackage` déjà typé
+ * en `NormalizedImportBundle`, sans sérialisation JSON intermédiaire.
+ */
+export function normalizeDeckPackage(
+  pkg: RevisoDeckPackage,
+): { ok: true; bundle: NormalizedImportBundle } | { ok: false; errors: string[] } {
+  return parseDeckPackage(pkg);
+}
+
 function parseAiImport(parsed: unknown):
   | { ok: true; bundle: NormalizedImportBundle }
   | { ok: false; errors: string[] } {
