@@ -206,10 +206,14 @@ describe('Phase 5 — Rappels de sauvegarde, Sauvegarde complète & Stockage, Ge
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/estimation de l'espace de stockage indisponible/i),
+      await screen.findByText(
+        /estimation de l'espace de stockage indisponible/i,
+      ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/aucun tag utilisé sur vos cartes pour le moment/i),
+      await screen.findByText(
+        /aucun tag utilisé sur vos cartes pour le moment/i,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -266,7 +270,9 @@ describe('Phase 5 — Rappels de sauvegarde, Sauvegarde complète & Stockage, Ge
     await waitFor(() => {
       expect(within(section).getByText(/Mo/i)).toBeInTheDocument();
     });
-    expect(within(section).getByText(/jamais sauvegardé/i)).toBeInTheDocument();
+    expect(
+      await within(section).findByText(/jamais sauvegardé/i),
+    ).toBeInTheDocument();
     expect(await within(section).findByText('3')).toBeInTheDocument();
 
     // Export complet
