@@ -52,6 +52,15 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,woff,woff2,ttf}'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/decks\/.*\.json$/,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'reviso-decks-cache',
+            },
+          },
+        ],
       },
     }),
   ],

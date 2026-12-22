@@ -1,0 +1,273 @@
+{
+  "kind": "reviso-deck",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-22T09:00:00.000Z",
+  "meta": {
+    "deckId": "chimie-organique-bases",
+    "title": "Chimie organique — Bases & Mécanismes",
+    "description": "Paquet officiel d'introduction à la chimie organique : hybridation, effets électroniques, stéréochimie et mécanismes SN1/SN2.",
+    "version": "1.0",
+    "isOfficial": true
+  },
+  "hierarchyNodes": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "parentId": null,
+      "type": "year",
+      "name": "PASS",
+      "order": 0,
+      "seenInClass": true,
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "parentId": "a1000000-0000-4000-8000-000000000001",
+      "type": "semester",
+      "name": "S1",
+      "order": 0,
+      "seenInClass": true,
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "parentId": "a1000000-0000-4000-8000-000000000002",
+      "type": "subject",
+      "name": "Chimie organique",
+      "order": 0,
+      "color": "#0ea5e9",
+      "seenInClass": true,
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "parentId": "a1000000-0000-4000-8000-000000000003",
+      "type": "chapter",
+      "name": "Bases de chimie organique",
+      "order": 0,
+      "seenInClass": true,
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    }
+  ],
+  "cards": [
+    {
+      "id": "b1000000-0000-4000-8000-000000000001",
+      "chapterId": "a1000000-0000-4000-8000-000000000004",
+      "subchapterId": null,
+      "type": "flashcard",
+      "seenInClass": true,
+      "tags": ["Hybridation", "Géométrie"],
+      "hint": "Comptez le nombre de liaisons $\\sigma$ et de doublets non liants portés par le carbone.",
+      "explanation": "L'état d'hybridation détermine directement la géométrie VSEPR, l'angle de liaison et le caractère $s$ des orbitales.",
+      "front": "Quelles sont la géométrie et les angles de liaison caractéristiques d'un carbone hybridé $sp^3$, $sp^2$ et $sp$ ?",
+      "back": "- Carbone $sp^3$ (4 liaisons $\\sigma$, AX$_4$) : géométrie **tétraédrique**, angles $\\approx 109{,}5^\\circ$.\n- Carbone $sp^2$ (3 liaisons $\\sigma$ + 1 $\\pi$, AX$_3$) : géométrie **trigonale plane**, angles $\\approx 120^\\circ$.\n- Carbone $sp$ (2 liaisons $\\sigma$ + 2 $\\pi$, AX$_2$) : géométrie **linéaire**, angle $= 180^\\circ$.",
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000002",
+      "chapterId": "a1000000-0000-4000-8000-000000000004",
+      "subchapterId": null,
+      "type": "flashcard",
+      "seenInClass": true,
+      "tags": ["Stéréochimie", "Règles CIP"],
+      "hint": "Classez les 4 substituants par numéro atomique $Z$ décroissant.",
+      "explanation": "Si le substituant de priorité 4 pointe vers l'avant, on lit le sens de rotation $1 \\to 2 \\to 3$ et on inverse le descripteur obtenu.",
+      "front": "Comment détermine-t-on la configuration absolue $(R)$ ou $(S)$ d'un carbone asymétrique $C^*$ selon les règles de Cahn-Ingold-Prelog (CIP) ?",
+      "back": "1. Numéroter les 4 substituants de **1 à 4** par numéro atomique $Z$ décroissant (en cas d'égalité, avancer rang par rang ; une liaison multiple compte comme autant de liaisons simples vers des atomes fantômes).\n2. Placer le substituant **4** en arrière du plan.\n3. Lire le sens $1 \\to 2 \\to 3$ : sens horaire = **$(R)$**, sens anti-horaire = **$(S)$**.",
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000003",
+      "chapterId": "a1000000-0000-4000-8000-000000000004",
+      "subchapterId": null,
+      "type": "cloze",
+      "seenInClass": true,
+      "tags": ["Acide-base", "Équilibre"],
+      "hint": "La réaction est réversible et catalysée par un acide fort en milieu aqueux.",
+      "explanation": "L'hydrolyse acide d'un ester est l'inverse de l'estérification de Fischer : l'excès d'eau déplace l'équilibre vers l'acide carboxylique.",
+      "clozeText": "Lors de l'hydrolyse acide d'un ester, la réaction équilibrée s'écrit $\\ce{R-COOR' + H2O <=> R-COOH + R'-OH}$, est catalysée par {{$\\ce{H3O+}$}} et forme un {{acide carboxylique}} ainsi qu'un alcool.",
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000004",
+      "chapterId": "a1000000-0000-4000-8000-000000000004",
+      "subchapterId": null,
+      "type": "cloze",
+      "seenInClass": true,
+      "tags": ["Mécanisme", "SN2"],
+      "hint": "Le nucléophile attaque du côté opposé au groupe partant.",
+      "explanation": "Le mécanisme SN2 est concerté (une seule étape sans carbocation intermédiaire), ce qui impose une attaque dorsale à $180^\\circ$.",
+      "clozeText": "Une substitution nucléophile bimoléculaire ($S_N2$) suit une loi de vitesse d'ordre global {{2}}, se déroule en {{une seule étape}} concertée et s'accompagne d'une {{inversion de Walden}} de la configuration.",
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000005",
+      "chapterId": "a1000000-0000-4000-8000-000000000004",
+      "subchapterId": null,
+      "type": "qcm",
+      "seenInClass": true,
+      "tags": ["Effets électroniques", "Mésomérie"],
+      "hint": "Pensez à la différence entre effet inductif ($\\sigma$) et effet mésomère ($\\pi$ / doublet non liant conjugué).",
+      "explanation": "L'effet mésomère l'emporte généralement sur l'effet inductif dès qu'un système conjugué existe (sauf cas des halogènes).",
+      "front": "À propos des effets électroniques en chimie organique, quelles propositions sont exactes ?",
+      "options": [
+        {
+          "id": "c1000000-0000-4000-8000-000000000001",
+          "text": "Le groupement $-\\ce{OH}$ exerce un effet inductif attracteur ($-I$) et un effet mésomère donneur ($+M$) sur un cycle benzénique.",
+          "isCorrect": true,
+          "explanation": "L'oxygène est plus électronégatif que le carbone ($-I$), mais son doublet non liant se délocalise vers le cycle ($+M$)."
+        },
+        {
+          "id": "c1000000-0000-4000-8000-000000000002",
+          "text": "L'effet inductif se propage sans atténuation le long d'une chaîne carbonée saturée.",
+          "isCorrect": false,
+          "explanation": "L'effet inductif décroît rapidement avec la distance et devient négligeable au-delà de 3 à 4 liaisons $\\sigma$."
+        },
+        {
+          "id": "c1000000-0000-4000-8000-000000000003",
+          "text": "La délocalisation $\\pi$ (mésomérie) stabilise la molécule en abaissant son énergie.",
+          "isCorrect": true,
+          "explanation": "L'énergie réelle de l'hybride de résonance est inférieure à celle de chacune de ses formes limites."
+        },
+        {
+          "id": "c1000000-0000-4000-8000-000000000004",
+          "text": "Le groupement nitro $-\\ce{NO2}$ est mésomère donneur ($+M$).",
+          "isCorrect": false,
+          "explanation": "$-\\ce{NO2}$ est fortement attracteur à la fois par effet inductif ($-I$) et mésomère ($-M$)."
+        }
+      ],
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000006",
+      "chapterId": "a1000000-0000-4000-8000-000000000004",
+      "subchapterId": null,
+      "type": "qcm",
+      "seenInClass": true,
+      "tags": ["Mécanisme", "SN1", "SN2"],
+      "hint": "Comparez la stabilité du carbocation intermédiaire et l'encombrement stérique du substrat.",
+      "explanation": "Un substrat tertiaire forme un carbocation stable ($S_N1$) et bloque l'attaque dorsale ($S_N2$) par encombrement stérique.",
+      "front": "Quels facteurs favorisent une réaction $S_N1$ par rapport à une réaction $S_N2$ ?",
+      "options": [
+        {
+          "id": "c1000000-0000-4000-8000-000000000005",
+          "text": "Un substrat halogéné tertiaire (ex. $\\ce{(CH3)3C-Br}$).",
+          "isCorrect": true,
+          "explanation": "Le carbocation tertiaire formé à l'étape cinétiquement déterminante est fortement stabilisé par hyperconjugaison et effet $+I$."
+        },
+        {
+          "id": "c1000000-0000-4000-8000-000000000006",
+          "text": "Un solvant polaire protique (ex. $\\ce{H2O}$ ou $\\ce{CH3OH}$).",
+          "isCorrect": true,
+          "explanation": "Les solvants protiques solvatent efficacement le carbocation et l'anion nucléofuge par liaisons hydrogène."
+        },
+        {
+          "id": "c1000000-0000-4000-8000-000000000007",
+          "text": "Un solvant polaire aprotique (ex. DMSO, acétone) avec un nucléophile fort.",
+          "isCorrect": false,
+          "explanation": "Ces conditions exaltent la réactivité du nucléophile libre et favorisent nettement la $S_N2$."
+        },
+        {
+          "id": "c1000000-0000-4000-8000-000000000008",
+          "text": "Une augmentation importante de la concentration en nucléophile.",
+          "isCorrect": false,
+          "explanation": "La vitesse de $S_N1$ s'écrit $v = k[\\text{R-X}]$ : elle est indépendante de $[\\text{Nu}^-]$."
+        }
+      ],
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000007",
+      "chapterId": "a1000000-0000-4000-8000-000000000004",
+      "subchapterId": null,
+      "type": "qcs",
+      "seenInClass": true,
+      "tags": ["Stéréochimie", "Isomérie"],
+      "hint": "Regardez la configuration de chaque centre stéréogène entre les deux stéréoisomères.",
+      "explanation": "Deux énantiomères sont images l'un de l'autre dans un miroir : tous leurs carbones asymétriques sont inversés.",
+      "front": "Quelle relation lie deux stéréoisomères $(2R, 3S)$ et $(2R, 3R)$ d'une même molécule ?",
+      "options": [
+        {
+          "id": "c1000000-0000-4000-8000-000000000009",
+          "text": "Ce sont des énantiomères.",
+          "isCorrect": false,
+          "explanation": "Pour être énantiomères, il faudrait inverser les deux centres : $(2S, 3R)$."
+        },
+        {
+          "id": "c1000000-0000-4000-8000-00000000000a",
+          "text": "Ce sont des diastéréoisomères.",
+          "isCorrect": true,
+          "explanation": "Ils ne sont pas images l'un de l'autre dans un miroir car un seul des deux centres stéréogènes ($C_3$) a changé de configuration."
+        },
+        {
+          "id": "c1000000-0000-4000-8000-00000000000b",
+          "text": "Ce sont des isomères de constitution.",
+          "isCorrect": false,
+          "explanation": "Ils possèdent la même connectivité atomique (même formule plane)."
+        },
+        {
+          "id": "c1000000-0000-4000-8000-00000000000c",
+          "text": "Il s'agit de deux conformères d'une même molécule.",
+          "isCorrect": false,
+          "explanation": "On ne peut pas passer de $(3S)$ à $(3R)$ par simple rotation autour d'une liaison $\\sigma$."
+        }
+      ],
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000008",
+      "chapterId": "a1000000-0000-4000-8000-000000000004",
+      "subchapterId": null,
+      "type": "guided",
+      "seenInClass": true,
+      "tags": ["Mécanisme", "SN2", "Stéréochimie"],
+      "hint": "Identifiez d'abord le type de substrat (primaire/secondaire/tertiaire), la force du nucléophile et la nature du solvant.",
+      "explanation": "Un halogénoalcane secondaire en solvant polaire aprotique (DMSO) face à un bon nucléophile peu basique ($\\ce{CN-}$) réagit sélectivement par $S_N2$.",
+      "front": "On fait réagir le $(2R)$-2-bromobutane avec du cyanure de sodium $\\ce{NaCN}$ dans du DMSO anhydre. Prévoyez le mécanisme, l'équation bilan et la stéréochimie du produit majoritaire.",
+      "back": "Mécanisme **$S_N2$** conduisant majoritairement au **$(2S)$-2-méthylbutanenitrile** (avec inversion de configuration de Walden).",
+      "guidedSteps": [
+        {
+          "id": "d1000000-0000-4000-8000-000000000001",
+          "order": 1,
+          "prompt": "Analyser la nature du substrat, du nucléophile et du solvant.",
+          "solution": "Le $(2R)$-2-bromobutane est un substrat **secondaire** avec un bon groupe partant ($\\ce{Br-}$). L'ion cyanure $\\ce{CN-}$ est un **nucléophile fort** et peu basique, et le **DMSO** est un solvant polaire **aprotique** qui ne solvate pas l'anion $\\ce{CN-}$."
+        },
+        {
+          "id": "d1000000-0000-4000-8000-000000000002",
+          "order": 2,
+          "prompt": "Déduire le mécanisme réactionnel et écrire l'équation bilan.",
+          "solution": "Ces conditions favorisent une substitution nucléophile bimoléculaire **$S_N2$** en une étape concertée : $$\\ce{CH3-CH(Br)-CH2-CH3 + CN- -> CH3-CH(CN)-CH2-CH3 + Br-}$$"
+        },
+        {
+          "id": "d1000000-0000-4000-8000-000000000003",
+          "order": 3,
+          "prompt": "Déterminer la configuration absolue du produit formé selon CIP.",
+          "solution": "L'attaque dorsale entraîne une inversion de configuration. Priorités CIP sur $C_2$ du produit : 1) $-\\ce{CN}$ (C lié à N), 2) $-\\ce{CH2CH3}$, 3) $-\\ce{CH3}$, 4) $-\\ce{H}$. L'ordre de priorité reste identique au réactif ($-\\ce{Br}$ remplacé par $-\\ce{CN}$ en priorité 1), donc la configuration s'inverse de **$(2R)$** vers **$(2S)$**."
+        }
+      ],
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    }
+  ],
+  "studySheets": [
+    {
+      "id": "e1000000-0000-4000-8000-000000000001",
+      "chapterId": "a1000000-0000-4000-8000-000000000004",
+      "subchapterId": null,
+      "title": "Fiche de synthèse — Bases de chimie organique",
+      "contentMarkdown": "## 1. Hybridation du carbone\n\n| Hybridation | Liaisons | Géométrie | Angle |\n|---|---|---|---|\n| $sp^3$ | $4\\,\\sigma$ | Tétraédrique | $109{,}5^\\circ$ |\n| $sp^2$ | $3\\,\\sigma + 1\\,\\pi$ | Trigonale plane | $120^\\circ$ |\n| $sp$ | $2\\,\\sigma + 2\\,\\pi$ | Linéaire | $180^\\circ$ |\n\n## 2. Effets électroniques\n\n- **Effet inductif ($\\pm I$)** : polarisation d'une liaison $\\sigma$ due à la différence d'électronégativité ; s'atténue rapidement après 3 liaisons.\n- **Effet mésomère ($\\pm M$)** : délocalisation d'électrons $\\pi$ ou de doublets non liants dans un système conjugué ; stabilise fortement les intermédiaires réactionnels.\n\n## 3. Substitution nucléophile : $S_N1$ vs $S_N2$\n\n$$v(S_N1) = k\\,[\\ce{R-X}] \\qquad v(S_N2) = k\\,[\\ce{R-X}][\\ce{Nu-}]$$\n\n- **$S_N1$** : 2 étapes, passage par un carbocation plan (racémisation partielle), favorisée par un substrat tertiaire et un solvant polaire protique.\n- **$S_N2$** : 1 étape concertée, attaque dorsale avec **inversion de Walden**, favorisée par un substrat peu encombré (primaire/méthyle), un nucléophile fort et un solvant polaire aprotique (DMSO, DMF, acétone).",
+      "mediaIds": [],
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    }
+  ]
+}

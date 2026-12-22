@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-22T09:00:00.000Z",
+  "decks": [
+    {
+      "id": "chimie-organique-bases",
+      "title": "Chimie organique — Bases & Mécanismes",
+      "description": "Hybridation du carbone, effets électroniques, stéréochimie (R/S) et substitutions nucléophiles SN1/SN2 pour démarrer efficacement en PASS/LAS.",
+      "subject": "Chimie organique",
+      "version": "1.0",
+      "cardCount": 8,
+      "file": "chimie-organique-bases.json",
+      "updatedAt": "2026-12-22T09:00:00.000Z",
+      "tags": ["PASS", "Chimie organique", "Officiel"]
+    }
+  ]
+}
