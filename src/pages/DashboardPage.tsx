@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowRight, Clock, Flame, Play, Timer } from 'lucide-react';
+import { BackupReminderBanner } from '../components/backup/BackupReminderBanner';
 import { LoadDemoButton } from '../components/common/LoadDemoButton';
 import { ActivityHeatmap } from '../components/dashboard/ActivityHeatmap';
 import { HighYieldCard } from '../components/dashboard/HighYieldCard';
@@ -198,6 +199,8 @@ export function DashboardPage() {
         </div>
       ) : (
         <div className="space-y-4">
+          <BackupReminderBanner />
+
           {/* 1. Session du jour + matières dues */}
           <div className="space-y-4 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

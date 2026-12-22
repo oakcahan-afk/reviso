@@ -1,9 +1,12 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { BackupReminderBanner } from '../components/backup/BackupReminderBanner';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { setThemePreference } from '../components/layout/theme';
+import { BackupStorageCard } from '../components/tools/BackupStorageCard';
 import { QuestionsTab } from '../components/tools/QuestionsTab';
+import { TagManagerCard } from '../components/tools/TagManagerCard';
 import { TimerTab } from '../components/tools/TimerTab';
 import { db } from '../db/database';
 import { removeDemoData } from '../db/demo';
@@ -672,6 +675,8 @@ export function ToolsPage() {
         {activeTab === 'timer' && <TimerTab index={index} />}
         {activeTab === 'settings' && (
           <div className="space-y-6">
+            <BackupReminderBanner />
+
             <section className="space-y-3 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40">
               <div className="space-y-0.5">
                 <h2 className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
@@ -727,6 +732,10 @@ export function ToolsPage() {
                 settings.defaultQcmGradingScale ?? DEFAULT_QCM_GRADING_SCALE
               }
             />
+
+            <BackupStorageCard settings={settings} />
+
+            <TagManagerCard />
 
             {hasDemoData && (
               <section className="space-y-3 rounded-2xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900/40">
